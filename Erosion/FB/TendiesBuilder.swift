@@ -88,6 +88,17 @@ enum TendiesBuilder {
             if let floatingSource = findCA(in: projectRoot, containing: "floating"),
                let floatingDestination = findCA(in: wallpaper, containing: "floating") {
                 try replaceContents(of: floatingDestination, with: floatingSource)
+            } else if let floatingDestination = findCA(in: wallpaper, containing: "floating") {
+                emptyTemplateCA(floatingDestination)
+            }
+
+            if let foregroundSource = findCA(in: projectRoot, containing: "foreground"),
+               let foregroundDestination = findCA(in: wallpaper, containing: "foreground") {
+                try replaceContents(of: foregroundDestination, with: foregroundSource)
+            } else if let foregroundDestination = findCA(in: wallpaper, containing: "foreground") {
+                // Never leave the template's WWDC artwork visible when the
+                // project has no foreground layer of its own.
+                emptyTemplateCA(foregroundDestination)
             }
         }
 
@@ -224,6 +235,15 @@ enum TendiesBuilder {
         </caml>
         """
         try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
+    }
+
+    private static func emptyTemplateCA(_ ca: URL) {
+        guard let index = try? Data(contentsOf: ca.appendingPathComponent("index.xml")),
+              let manifest = try? Data(contentsOf: ca.appendingPathComponent("assetManifest.caml")) else {
+            return
+        }
+        try? replaceContents(of: ca, with: nil)
+        try? writeEmptyCA(at: ca, index: index, manifest: manifest)
     }
 
     // MARK: - metadata
