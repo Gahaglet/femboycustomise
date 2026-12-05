@@ -212,7 +212,7 @@ final class CAProjectStore: ObservableObject {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { return [] }
 
         var folders: [URL] = []
@@ -248,7 +248,7 @@ final class CAProjectStore: ObservableObject {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { return nil }
 
         var best: (URL, Int)?

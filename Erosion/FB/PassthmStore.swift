@@ -173,17 +173,7 @@ final class PassthmStore: ObservableObject {
         }
         defer { try? fm.removeItem(at: temp) }
 
-        var root = temp
-        let children = (try? fm.contentsOfDirectory(at: temp, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
-        if children.count == 1,
-           let values = try? children[0].resourceValues(forKeys: [.isDirectoryKey]),
-           values.isDirectory == true {
-            root = children[0]
-        }
-
-        let telephony = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]))?
-            .first { ["telephonyui-8", "telephonyui-9", "telephonyui-10"].contains($0.lastPathComponent.lowercased()) }
-        guard let telephonyFolder = telephony else {
+        guard let telephonyFolder = Self.findTelephonyFolder(in: temp) else {
             lastError = "no TelephonyUI folder found inside this theme."
             return nil
         }
@@ -236,6 +226,30 @@ final class PassthmStore: ObservableObject {
             images: images,
             importedAt: date
         )
+    }
+
+    private static func findTelephonyFolder(in root: URL, depth: Int = 0) -> URL? {
+        let items = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        let names = ["telephonyui-8", "telephonyui-9", "telephonyui-10"]
+
+        if let direct = items.first(where: {
+            names.contains($0.lastPathComponent.lowercased()) && isDirectory($0)
+        }) {
+            return direct
+        }
+
+        guard depth < 3 else { return nil }
+        for item in items where isDirectory(item) {
+            if let found = findTelephonyFolder(in: item, depth: depth + 1) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]) else { return false }
+        return values.isDirectory == true
     }
 
     private static func canonicalKey(_ token: String) -> String? {

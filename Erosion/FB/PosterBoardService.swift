@@ -165,7 +165,7 @@ final class TendiesPreviewCache {
         guard let enumerator = fm.enumerator(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { return nil }
 
         var best: (URL, Int)?

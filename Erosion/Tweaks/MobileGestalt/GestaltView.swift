@@ -447,5 +447,5 @@ struct GestaltView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(selectedTab: .constant(0))
 }

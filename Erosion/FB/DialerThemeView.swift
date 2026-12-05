@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DialerThemeView: View {
     @EnvironmentObject private var mgr: ErosionManager

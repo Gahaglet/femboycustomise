@@ -125,7 +125,7 @@ enum TendiesBuilder {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsPackageDescendants]
+            options: []
         ) else { return }
 
         var trash: [URL] = []
@@ -147,7 +147,7 @@ enum TendiesBuilder {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { return nil }
 
         for case let url as URL in enumerator {
@@ -165,7 +165,7 @@ enum TendiesBuilder {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { return nil }
 
         for case let url as URL in enumerator {
@@ -232,7 +232,7 @@ enum TendiesBuilder {
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else { throw TendiesBuilderError.brokenTemplate }
 
         var wallpaperPlist: URL?
