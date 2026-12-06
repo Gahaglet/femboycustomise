@@ -106,7 +106,7 @@ struct FemboyCustomiseApp: App {
                     )
                 }
                 group = wq.getAppGroup()
-                if group == "group.com.gahaglet.femboycustomise.fallback" && !AppInfo.isDebug {
+                if group == WorseQuery.fallbackGroup && !AppInfo.isDebug {
                     Alertinator.shared.alert(
                         title: "app group is missing",
                         body: "femboycustomise could not detect its App Group entitlement, so the exploit will probably fail. this usually happens with LiveContainer, enterprise certificates, or a broken free-account signature. reinstall with SideStore/Impactor using your own Apple ID, and do not change the bundle identifier.",

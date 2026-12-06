@@ -271,7 +271,7 @@ struct ContentView: View {
                 }
             }
 
-            setupRow("app group", ok: !group.isEmpty, detail: group.isEmpty ? "missing" : "detected")
+            setupRow("app group", ok: group != WorseQuery.fallbackGroup, detail: group == WorseQuery.fallbackGroup ? "missing" : "detected")
             setupRow("posterboard container", ok: !pbContainerHash.isEmpty, detail: pbContainerHash.isEmpty ? "not fetched" : "ready")
             setupRow("phone container", ok: !mpContainerHash.isEmpty, detail: mpContainerHash.isEmpty ? "not fetched" : "ready")
 

@@ -121,7 +121,11 @@ final class PosterBoardService {
         guard !containerPath.isEmpty else { return false }
         var ok = true
         for path in [PBPath.wpKit, .mercury, .photos] {
-            let target = URL(fileURLWithPath: "\(containerPath)/\(path.path)")
+            let raw = "\(containerPath)/\(path.path)"
+            let target = URL(fileURLWithPath: raw)
+            if !fm.isWritableFile(atPath: raw) {
+                _ = wq.grantAccess(path: raw)
+            }
             do {
                 let contents = try fm.contentsOfDirectory(at: target, includingPropertiesForKeys: nil)
                 for url in contents {

@@ -285,6 +285,7 @@ enum TendiesBuilder {
                var lockAndHome = assets["lockAndHome"] as? [String: Any],
                var def = lockAndHome["default"] as? [String: Any] {
                 def["name"] = name
+                def["identifier"] = identifier
                 lockAndHome["default"] = def
                 assets["lockAndHome"] = lockAndHome
                 plist["assets"] = assets

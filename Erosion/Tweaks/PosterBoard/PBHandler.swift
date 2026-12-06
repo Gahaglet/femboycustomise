@@ -60,10 +60,10 @@ final class PBHandler {
                             if let _ = folderURLs.first(where: { $0.lastPathComponent == "VideoCAML" }) {
                                 pbPath = .photos
                             }
-                            for descrURL in folderURLs {
+                            for descrURL in folderURLs where isDirectory(descrURL) {
                                 descrURLs.append(descrURL)
                             }
-                            return descrURLs
+                            return descrURLs.isEmpty ? nil : descrURLs
                         }
                     }
                 }
@@ -77,10 +77,10 @@ final class PBHandler {
                         .first(where: { fm.fileExists(atPath: $0.url.path) }) {
                         pbPath = matched.path
                         if let folderURLs = try? fm.contentsOfDirectory(at: matched.url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
-                            for descrDir in folderURLs {
+                            for descrDir in folderURLs where isDirectory(descrDir) {
                                 descrURLs.append(descrDir)
                             }
-                            return descrURLs
+                            return descrURLs.isEmpty ? nil : descrURLs
                         }
                     }
                 }
@@ -111,6 +111,11 @@ final class PBHandler {
         return nil
     }
     
+    private func isDirectory(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]) else { return false }
+        return values.isDirectory == true
+    }
+
     private func randomizeWPIds(_ descrURL: URL) {
         let id = Int.random(in: 9999...99999)
         var descrFiles: [URL] = []
