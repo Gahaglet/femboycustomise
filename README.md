@@ -28,7 +28,7 @@ supported systems: **iOS 26.0–26.6.2** and **iOS 27.0–27.2.1** (Erosion's `w
 
 you only need a computer for the first sideload. after that, SideStore refreshes the app over Wi-Fi.
 
-1. download `femboycustomise-unsigned.ipa` from the [Actions](../../actions) tab or a release.
+1. download `femboycustomise-unsigned.ipa` from the [latest release](https://github.com/Gahaglet/femboycustomise/releases/latest) or the [Actions](../../actions) tab.
 2. install it with **SideStore** or **Sideloadly** using your own Apple ID.
 3. trust the developer profile if iOS asks.
 4. open the app once. it will fetch the `PosterBoard` and `Phone` container hashes.
@@ -37,7 +37,7 @@ you only need a computer for the first sideload. after that, SideStore refreshes
 
 ### русская памятка
 
-1. собери IPA в GitHub Actions или возьми готовый из релиза.
+1. возьми готовый IPA из [релиза](https://github.com/Gahaglet/femboycustomise/releases/latest) или собери в GitHub Actions.
 2. установи через SideStore/Impactor со своим Apple ID.
 3. открой приложение, дождись, пока оно найдёт контейнеры PosterBoard и Phone.
 4. если появилось предупреждение про App Group — переподпиши приложение SideStore, не меняя bundle id.
