@@ -59,13 +59,6 @@ struct WallpaperLibraryView: View {
                         } label: {
                             Label("Import .tendies", systemImage: "square.and.arrow.down")
                         }
-                        Button {
-                            for pack in FBPacks.wallpapers {
-                                install(pack)
-                            }
-                        } label: {
-                            Label("Install starter packs", systemImage: "gift")
-                        }
                         Divider()
                         Button {
                             openApp(withBID: SysBID.poster)
@@ -79,7 +72,7 @@ struct WallpaperLibraryView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle.fill")
-                            .foregroundStyle(FBTheme.softPink)
+                            .foregroundStyle(FBTheme.accentSoft)
                     }
                 }
             }
@@ -120,7 +113,7 @@ struct WallpaperLibraryView: View {
                     .foregroundStyle(FBTheme.cream)
                 Text("\(items.count) imported · \(selected.count) selected")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
             Spacer()
             FBHeart()
@@ -137,7 +130,7 @@ struct WallpaperLibraryView: View {
             Text("no tendies yet")
                 .font(.system(size: 20, weight: .black, design: .rounded))
                 .foregroundStyle(FBTheme.cream)
-            Text("import a .tendies pack or install one of the bundled femboy starters. each pack can hold several wallpapers.")
+            Text("import a .tendies pack. each pack can hold several wallpapers, and the studio can build new ones from photos, particles, or a CAPlayground project.")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(FBTheme.muted)
                 .multilineTextAlignment(.center)
@@ -152,7 +145,7 @@ struct WallpaperLibraryView: View {
             .buttonStyle(.plain)
             .padding(.vertical, 13)
             .background(FBTheme.gradient, in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(FBTheme.bg)
             .padding(.horizontal, 20)
         }
         .fbCard(padding: 20, radius: 28)
@@ -175,7 +168,7 @@ struct WallpaperLibraryView: View {
                 fetchHash()
             }
             .font(.system(size: 12, weight: .heavy, design: .rounded))
-            .foregroundStyle(FBTheme.pink)
+            .foregroundStyle(FBTheme.accent)
             .disabled(mgr.isFetching)
         }
         .fbCard(padding: 13, radius: 20)
@@ -186,7 +179,7 @@ struct WallpaperLibraryView: View {
             if !selected.isEmpty {
                 Text("\(selected.flatMap(\.descrNames).count) descriptor(s) selected")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
 
             Button {
@@ -228,7 +221,7 @@ struct WallpaperLibraryView: View {
                                 .overlay {
                                     Image(systemName: "photo.stack")
                                         .font(.largeTitle)
-                                        .foregroundStyle(.white.opacity(0.85))
+                                        .foregroundStyle(FBTheme.bg.opacity(0.7))
                                 }
                         }
                     }
@@ -240,7 +233,7 @@ struct WallpaperLibraryView: View {
                     if item.isOn {
                         ZStack {
                             Circle()
-                                .fill(FBTheme.pink)
+                                .fill(FBTheme.accent)
                                 .frame(width: 30, height: 30)
                             Image(systemName: "heart.fill")
                                 .font(.system(size: 13, weight: .black))
@@ -252,7 +245,7 @@ struct WallpaperLibraryView: View {
                             .font(.system(size: 11, weight: .black, design: .rounded))
                             .foregroundStyle(FBTheme.bg)
                             .frame(width: 25, height: 25)
-                            .background(FBTheme.softPink, in: Circle())
+                            .background(FBTheme.accentSoft, in: Circle())
                             .padding(10)
                     }
                 }
@@ -272,7 +265,7 @@ struct WallpaperLibraryView: View {
             .background(FBTheme.card.opacity(item.isOn ? 0.95 : 0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(item.isOn ? FBTheme.pink : FBTheme.pink.opacity(0.08), lineWidth: item.isOn ? 2 : 1)
+                    .strokeBorder(item.isOn ? FBTheme.accent : FBTheme.accent.opacity(0.08), lineWidth: item.isOn ? 2 : 1)
             }
         }
         .buttonStyle(.plain)
@@ -328,26 +321,41 @@ struct WallpaperLibraryView: View {
     }
 
     private func reallyApply() {
+        let chosen = selected
+        guard !chosen.isEmpty else { return }
         isWorking = true
-        let result = PosterBoardService.shared.applyObjects(selected)
-        isWorking = false
-        if result.0 {
-            Haptic.shared.play(.soft)
-            Alertinator.shared.alert(
-                title: "restart PosterBoard",
-                body: "wallpapers are copied. PosterBoard will open now — kill it from the app switcher, then open it again. if nothing shows up, use reset and retry.",
-                showCancel: false,
-                actionLabel: "open PosterBoard"
-            ) {
-                openApp(withBID: SysBID.poster)
-            }
-        } else {
-            Alertinator.shared.alert(
-                title: "apply failed",
-                body: result.1.isEmpty
+        FBHUD.shared.begin("applying wallpapers", lines: [
+            "checking PosterBoard container",
+            "copying \(chosen.flatMap(\.descrNames).count) descriptor(s)",
+            "writing wallpaper metadata"
+        ])
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            let result = PosterBoardService.shared.applyObjects(chosen)
+            isWorking = false
+            if result.0 {
+                Haptic.shared.play(.soft)
+                FBHUD.shared.complete(lines: [
+                    "[ok] descriptors copied",
+                    "[ok] restart PosterBoard to load them"
+                ], acceptLabel: "open posterboard") {
+                    Alertinator.shared.alert(
+                        title: "restart PosterBoard",
+                        body: "wallpapers are copied. PosterBoard will open now — kill it from the app switcher, then open it again. if nothing shows up, use reset and retry.",
+                        showCancel: false,
+                        actionLabel: "open PosterBoard"
+                    ) {
+                        openApp(withBID: SysBID.poster)
+                    }
+                }
+            } else {
+                let message = result.1.isEmpty
                     ? "the descriptors could not be copied. reset wallpapers and try again."
                     : result.1
-            )
+                FBHUD.shared.fail(message) {
+                    Alertinator.shared.alert(title: "apply failed", body: message)
+                }
+            }
         }
     }
 
@@ -376,15 +384,6 @@ struct WallpaperLibraryView: View {
             }
         case .failure(let error):
             Alertinator.shared.alert(title: "import failed", body: error.localizedDescription)
-        }
-    }
-
-    private func install(_ pack: FBPack) {
-        guard let url = FBPacks.url(for: pack) else { return }
-        if let object = pbHandler.makeObjectFromTendies(at: url) {
-            PosterBoardService.shared.addObject(object)
-            reload()
-            Haptic.shared.play(.soft)
         }
     }
 

@@ -63,6 +63,38 @@ enum TendiesBuilder {
         return try zipRoot(root, name: name)
     }
 
+    static func buildParticle(image: UIImage, name: String, settings: ParticleSettings) throws -> URL {
+        guard let png = particlePNG(from: image) else { throw TendiesBuilderError.emptyImage }
+
+        let work = try makeWorkFolder()
+        let root = work.appendingPathComponent("payload", isDirectory: true)
+        let wallpaper = try extractTemplate(gyro: false, to: root)
+
+        guard let background = findCA(in: wallpaper, containing: "background"),
+              let floating = findCA(in: wallpaper, containing: "floating"),
+              let foreground = findCA(in: wallpaper, containing: "foreground") else {
+            throw TendiesBuilderError.brokenTemplate
+        }
+
+        let genericIndex = try Data(contentsOf: background.appendingPathComponent("index.xml"))
+        let genericManifest = try Data(contentsOf: background.appendingPathComponent("assetManifest.caml"))
+
+        try replaceContents(of: background, with: nil)
+        try writeEmitterCA(
+            at: background,
+            png: png,
+            index: genericIndex,
+            manifest: genericManifest,
+            settings: settings
+        )
+        try writeEmptyCA(at: floating, index: genericIndex, manifest: genericManifest)
+        try writeEmptyCA(at: foreground, index: genericIndex, manifest: genericManifest)
+
+        try updateWallpaperPlist(in: root, name: name)
+        try writeLicense(in: root)
+        return try zipRoot(root, name: name)
+    }
+
     static func build(projectRoot: URL, name: String, gyro: Bool) throws -> URL {
         let work = try makeWorkFolder()
         let root = work.appendingPathComponent("payload", isDirectory: true)
@@ -220,6 +252,73 @@ enum TendiesBuilder {
         </caml>
         """
         try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
+    }
+
+    private static func writeEmitterCA(
+        at ca: URL,
+        png: Data,
+        index: Data,
+        manifest: Data,
+        settings: ParticleSettings
+    ) throws {
+        try index.write(to: ca.appendingPathComponent("index.xml"), options: .atomic)
+        try manifest.write(to: ca.appendingPathComponent("assetManifest.caml"), options: .atomic)
+
+        let assets = ca.appendingPathComponent("assets", isDirectory: true)
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        try png.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
+
+        let speed = settings.speed
+        let lifetime = max(4.0, 980.0 / max(speed, 20))
+        let spread = settings.spreadDegrees * .pi / 180
+        let longitude = settings.direction.camlLongitude
+        let birthRate = 14.0
+        let scale = settings.size
+        let gravity = -speed * 0.10
+
+        let main = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" geometryFlipped="0" name="femboycustomise particles" position="195 422" speed="1">
+            <sublayers>
+              <CAEmitterLayer id="emitter" name="particles" bounds="0 0 390 844" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" emitterPosition="195 860" emitterSize="520 26" emitterShape="rectangle" emitterMode="volume" renderMode="unordered" birthRate="1">
+                <emitterCells>
+                  <CAEmitterCell id="cell-0" name="particle" enabled="1" contentsScale="1" birthRate="\(num(birthRate))" lifetime="\(num(lifetime))" lifetimeRange="\(num(lifetime * 0.35))" velocity="\(num(speed))" velocityRange="\(num(speed * 0.16))" emissionRange="\(num(spread))" emissionLongitude="\(num(longitude))" emissionLatitude="0" scale="\(num(scale))" scaleRange="\(num(scale * 0.22))" scaleSpeed="-0.01" alphaRange="0.25" alphaSpeed="-0.06" spin="0" spinRange="0.8" xAcceleration="0" yAcceleration="\(num(gravity))">
+                    <contents><CGImage src="assets/particle.png"/></contents>
+                  </CAEmitterCell>
+                </emitterCells>
+              </CAEmitterLayer>
+            </sublayers>
+          </CALayer>
+        </caml>
+        """
+        try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
+    }
+
+    /// The template expects a small square-ish particle. Keep the .tendies light
+    /// and the scale slider predictable by capping the longest side at 128 pt.
+    private static func particlePNG(from image: UIImage) -> Data? {
+        let maxSide: CGFloat = 128
+        let source = image.size.width > 0 && image.size.height > 0
+            ? image.size
+            : CGSize(width: maxSide, height: maxSide)
+        let factor = min(1, maxSide / max(source.width, source.height))
+        let size = CGSize(
+            width: max(1, floor(source.width * factor)),
+            height: max(1, floor(source.height * factor))
+        )
+
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return rendered.pngData()
+    }
+
+    private static func num(_ value: Double) -> String {
+        String(format: "%.6g", value)
     }
 
     private static func writeEmptyCA(at ca: URL, index: Data, manifest: Data) throws {

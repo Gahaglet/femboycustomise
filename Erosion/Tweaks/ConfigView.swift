@@ -61,7 +61,7 @@ struct ConfigView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(
                         LinearGradient(
-                            colors: [FBTheme.hotPink.opacity(0.55), FBTheme.bg],
+                            colors: [FBTheme.accentStrong.opacity(0.55), FBTheme.bg],
                             startPoint: .top,
                             endPoint: .bottom
                         )

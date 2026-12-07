@@ -26,6 +26,8 @@ struct DialerThemeView: View {
                 VStack(spacing: 16) {
                     header
 
+                    editorCard
+
                     if store.themes.isEmpty {
                         emptyState
                     } else {
@@ -59,11 +61,6 @@ struct DialerThemeView: View {
                         } label: {
                             Label("Import .passthm", systemImage: "square.and.arrow.down")
                         }
-                        Button {
-                            installStarter()
-                        } label: {
-                            Label("Install starter dialer", systemImage: "gift")
-                        }
                         Divider()
                         Button {
                             openApp(withBID: SysBID.phone)
@@ -77,7 +74,7 @@ struct DialerThemeView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle.fill")
-                            .foregroundStyle(FBTheme.softPink)
+                            .foregroundStyle(FBTheme.accentSoft)
                     }
                 }
             }
@@ -113,7 +110,7 @@ struct DialerThemeView: View {
                     .foregroundStyle(FBTheme.cream)
                 Text("\(store.themes.count) theme\(store.themes.count == 1 ? "" : "s") · .passthm")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
             Spacer()
             Image(systemName: "circle.grid.3x3.fill")
@@ -132,25 +129,61 @@ struct DialerThemeView: View {
             Text("no dialer themes")
                 .font(.system(size: 20, weight: .black, design: .rounded))
                 .foregroundStyle(FBTheme.cream)
-            Text("import a .passthm theme, or start with the bundled pink keypad. it replaces the key artwork in the Phone app.")
+            Text("import a .passthm theme, or cut a photo into twelve keys with the passcode editor. it replaces the key artwork in the Phone app.")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(FBTheme.muted)
                 .multilineTextAlignment(.center)
 
-            Button {
-                showImporter = true
-            } label: {
-                ButtonLabel("Import .passthm", symbol: "square.and.arrow.down")
+            NavigationLink(destination: PassthmEditorView()) {
+                ButtonLabel("Open passcode editor", symbol: "paintbrush.pointed.fill")
                     .font(.system(size: 14, weight: .heavy, design: .rounded))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
             .padding(.vertical, 13)
             .background(FBTheme.gradient, in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(FBTheme.bg)
             .padding(.horizontal, 20)
+
+            Button {
+                showImporter = true
+            } label: {
+                Text("import .passthm instead")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(FBTheme.accentSoft)
+            }
+            .buttonStyle(.plain)
         }
         .fbCard(padding: 20, radius: 28)
+    }
+
+    private var editorCard: some View {
+        NavigationLink(destination: PassthmEditorView()) {
+            HStack(spacing: 13) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(FBTheme.accent.opacity(0.12))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: "paintbrush.pointed.fill")
+                        .font(.system(size: 18, weight: .black))
+                        .foregroundStyle(FBTheme.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("passcode editor")
+                        .font(.system(size: 14, weight: .black, design: .rounded))
+                        .foregroundStyle(FBTheme.cream)
+                    Text("photo or circles · 12 keys · white + mask")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(FBTheme.muted)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(FBTheme.accentSoft)
+            }
+            .fbCard(padding: 12, radius: 22)
+        }
+        .buttonStyle(.plain)
     }
 
     private var hashWarning: some View {
@@ -170,7 +203,7 @@ struct DialerThemeView: View {
                 fetchHash()
             }
             .font(.system(size: 12, weight: .heavy, design: .rounded))
-            .foregroundStyle(FBTheme.pink)
+            .foregroundStyle(FBTheme.accent)
             .disabled(mgr.isFetching)
         }
         .fbCard(padding: 13, radius: 20)
@@ -190,7 +223,7 @@ struct DialerThemeView: View {
                     } else {
                         Image(systemName: "circle.grid.3x3")
                             .font(.title)
-                            .foregroundStyle(FBTheme.pink)
+                            .foregroundStyle(FBTheme.accent)
                     }
                 }
                 .frame(width: 76, height: 76)
@@ -208,7 +241,7 @@ struct DialerThemeView: View {
                     .foregroundStyle(FBTheme.muted)
                 Text("tap the preview to inspect all keys")
                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundStyle(FBTheme.softPink.opacity(0.8))
+                    .foregroundStyle(FBTheme.accentSoft.opacity(0.8))
             }
 
             Spacer(minLength: 4)
@@ -220,7 +253,7 @@ struct DialerThemeView: View {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 14, weight: .black))
                         .frame(width: 38, height: 38)
-                        .background(FBTheme.pink, in: Circle())
+                        .background(FBTheme.accent, in: Circle())
                         .foregroundStyle(FBTheme.bg)
                 }
                 .buttonStyle(.plain)
@@ -256,7 +289,7 @@ struct DialerThemeView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(maxWidth: 170)
-                            .shadow(color: FBTheme.pink.opacity(0.35), radius: 24)
+                            .shadow(color: FBTheme.accent.opacity(0.35), radius: 24)
                     }
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
@@ -295,7 +328,7 @@ struct DialerThemeView: View {
                     .buttonStyle(.plain)
                     .padding(.vertical, 14)
                     .background(FBTheme.gradient, in: Capsule())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(FBTheme.bg)
 
                     Text("\(theme.name) · \(theme.keyCount) keys")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -309,7 +342,7 @@ struct DialerThemeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("close") { selected = nil }
-                        .foregroundStyle(FBTheme.pink)
+                        .foregroundStyle(FBTheme.accent)
                 }
             }
         }
@@ -319,15 +352,28 @@ struct DialerThemeView: View {
 
     private func apply(_ theme: PassthmTheme) {
         isWorking = true
-        let ok = store.apply(theme)
-        isWorking = false
-        if ok {
-            Alertinator.shared.alert(title: "dialer applied", body: KPMsg.applyComp)
-        } else {
-            Alertinator.shared.alert(
-                title: "could not apply dialer",
-                body: store.lastError ?? "check that the phone container hash is fresh."
-            )
+        FBHUD.shared.begin("applying dialer", lines: [
+            "checking Phone container",
+            "granting TelephonyUI-10 access",
+            "writing \(theme.keyCount) key images"
+        ])
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            let ok = store.apply(theme)
+            isWorking = false
+            if ok {
+                FBHUD.shared.complete(lines: [
+                    "[ok] keypad cache updated",
+                    "[ok] open Phone to refresh"
+                ], acceptLabel: "open phone") {
+                    Alertinator.shared.alert(title: "dialer applied", body: KPMsg.applyComp)
+                }
+            } else {
+                let message = store.lastError ?? "check that the phone container hash is fresh."
+                FBHUD.shared.fail(message) {
+                    Alertinator.shared.alert(title: "could not apply dialer", body: message)
+                }
+            }
         }
     }
 
@@ -348,25 +394,6 @@ struct DialerThemeView: View {
             }
         case .failure(let error):
             Alertinator.shared.alert(title: "import failed", body: error.localizedDescription)
-        }
-    }
-
-    private func installStarter() {
-        guard let pack = FBPacks.dialers.first, let url = FBPacks.url(for: pack) else {
-            Alertinator.shared.alert(title: "pack missing", body: "the starter dialer was not bundled.")
-            return
-        }
-        if let theme = store.importTheme(at: url) {
-            Haptic.shared.play(.soft)
-            Alertinator.shared.alert(
-                title: "starter dialer installed",
-                body: "\(theme.name) is ready. tap the heart to apply it."
-            )
-        } else {
-            Alertinator.shared.alert(
-                title: "could not install starter",
-                body: store.lastError ?? "the bundled .passthm could not be unpacked."
-            )
         }
     }
 

@@ -87,7 +87,7 @@ struct SettingsView: View {
                 } header: {
                     HeaderLabel("About", symbol: "info.circle")
                 } footer: {
-                    Text("femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). pink on top, same exploit underneath.")
+                    Text("femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). a monochrome look on top, the same exploit underneath.")
                 }
                 
                 Section {

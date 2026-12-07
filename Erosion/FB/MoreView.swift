@@ -28,7 +28,7 @@ struct MoreView: View {
                                 title: "device + compatibility",
                                 subtitle: "\(FBDeviceStatus.current.displayName) · iOS \(FBDeviceStatus.current.systemVersion)",
                                 symbol: "checkmark.seal.fill",
-                                tint: FBTheme.pink
+                                tint: FBTheme.accent
                             )
                         }
                         .buttonStyle(.plain)
@@ -41,7 +41,7 @@ struct MoreView: View {
                                 title: "wallpaper engine",
                                 subtitle: "legacy .tendies library and reset tools",
                                 symbol: "photo.stack.fill",
-                                tint: FBTheme.softPink
+                                tint: FBTheme.accentSoft
                             )
                         }
                         .buttonStyle(.plain)
@@ -51,7 +51,7 @@ struct MoreView: View {
                                 title: "dialer engine",
                                 subtitle: "manual keypad editing and sizing",
                                 symbol: "circle.grid.3x3.fill",
-                                tint: FBTheme.lilac
+                                tint: FBTheme.steel
                             )
                         }
                         .buttonStyle(.plain)
@@ -87,7 +87,7 @@ struct MoreView: View {
                                 title: "file browser",
                                 subtitle: "containers, app groups, system paths",
                                 symbol: "folder.fill",
-                                tint: FBTheme.softPink
+                                tint: FBTheme.accentSoft
                             )
                         }
                         .buttonStyle(.plain)
@@ -109,7 +109,7 @@ struct MoreView: View {
                                 title: "settings",
                                 subtitle: "container hashes, inode intensity, credits",
                                 symbol: "gearshape.fill",
-                                tint: FBTheme.pink
+                                tint: FBTheme.accent
                             )
                         }
                         .buttonStyle(.plain)
@@ -145,7 +145,7 @@ struct MoreView: View {
                             .foregroundStyle(FBTheme.muted)
                         Link("source code", destination: URL(string: "https://github.com/Gahaglet/femboycustomise")!)
                             .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(FBTheme.pink)
+                            .foregroundStyle(FBTheme.accent)
                     }
                     .padding(.bottom, 24)
                 }
@@ -175,7 +175,7 @@ struct MoreView: View {
                     .foregroundStyle(FBTheme.cream)
                 Text(pbContainerHash.isEmpty || mpContainerHash.isEmpty ? "containers not ready" : "containers connected")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(pbContainerHash.isEmpty || mpContainerHash.isEmpty ? .orange : FBTheme.softPink)
+                    .foregroundStyle(pbContainerHash.isEmpty || mpContainerHash.isEmpty ? .orange : FBTheme.accentSoft)
             }
             Spacer()
         }
@@ -201,7 +201,7 @@ struct MoreView: View {
                     Haptic.shared.play(.soft)
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .foregroundStyle(FBTheme.pink)
+                        .foregroundStyle(FBTheme.accent)
                 }
             }
         }

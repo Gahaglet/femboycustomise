@@ -1,8 +1,8 @@
 # femboycustomise
 
-pink, on-device iOS customisation for **iPhone 16 on iOS 26.3.1**.
+near-black, on-device iOS customisation for **iPhone 16 on iOS 26.3.1**.
 
-femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). It keeps Erosion's `worse_query` engine and adds a `.ca` importer, a `.tendies` builder, a static wallpaper editor, a dialer theme library, a bundled femboy starter pack, and a device compatibility screen.
+femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). It keeps Erosion's `worse_query` engine and adds a `.ca` importer, a `.tendies` builder, a static wallpaper editor, a PNG particle editor, a passcode-theme editor, a dialer theme library, and a device compatibility screen.
 
 > ⚠️ **back up your iPhone first.** these tweaks write to `PosterBoard` and `Phone` containers. if something goes wrong you may need to reset the affected caches. use at your own risk.
 
@@ -16,7 +16,9 @@ femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotpart
 | `.passthm` dialer themes | ✅ import, preview, apply, reset |
 | CAPlayground `.ca` import | ✅ preserved CA layers, wrapped into `.tendies` |
 | static editor | ✅ photo → PNG → valid `.tendies` |
-| bundled femboy pack | ✅ 2 wallpapers + 1 dialer |
+| PNG particle editor | ✅ sprite + direction/speed/size/spread → live `CAEmitterLayer` |
+| passcode editor | ✅ photo/circles → 12 keys × 4 languages × white + mask |
+| accept screen | ✅ full-screen black/white ASCII overlay for long writes |
 | device compatibility picker | ✅ iPhone 11 → 17e, plus iPhone 18 notes |
 | MobileGestalt tweaks | ❌ not supported on iOS 26 |
 
@@ -48,28 +50,39 @@ you only need a computer for the first sideload. after that, SideStore refreshes
 
 ### wallpapers (`.tendies`)
 
-1. **tendies** tab → import a `.tendies` file, or add a starter pack from the home screen.
-2. tap a pack to select it (pink heart).
-3. hit **apply**.
+1. **tendies** tab → import a `.tendies` file, or build one in **studio**.
+2. tap a pack to select it (silver heart).
+3. hit **apply**. the black-and-white accept screen shows while descriptors are copied; tap **accept** when it finishes.
 4. PosterBoard opens. kill it from the app switcher, then open it again.
 
 more than 5 wallpapers at once can make some disappear. the app warns you.
 
 ### dialers (`.passthm`)
 
-1. **dialer** tab → import a `.passthm`, or install the starter dialer.
-2. tap the heart on a theme.
+1. **dialer** tab → import a `.passthm`, or open the **passcode editor** to make one.
+2. tap the heart on a theme. the accept screen stays up until the key cache is written.
 3. open the **Phone** app and change the keypad appearance until the custom keys show up.
 4. do **not** force-kill Phone.
 
 reset from the same tab if you want the stock keys back.
 
+### passcode editor
+
+- pick a photo, or leave it empty for the plain circle look.
+- **single key** fills all twelve keys with one photo; **cut 3×4** slices the photo into twelve tiles.
+- choose **circles** or **rounded** keys, and **full** / **digits** / **off** labels.
+- zoom and offset the photo in single-key mode.
+- **save + apply** writes `TelephonyUI-10` and updates the Phone cache in one go.
+
+the output is 96 PNGs: 12 keys × `en`/`other`/`ru`/`uk` × white + mask. the mask set is the light-mode version.
+
 ### CA studio
 
 - **import `.ca`**: export a project from [CAPlayground](https://caplayground.app), then import the `.ca` file. the original `Background.ca` / `Floating.ca` (or `Wallpaper.ca` for gyro) folders are copied into the matching `.tendies` template.
-- **editor**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`.
+- **photo**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`.
+- **particles**: pick a PNG sprite, choose **from top** / **down left** / **down right**, then tune speed, size, and spread. the editor previews with a real `CAEmitterLayer` and writes one into `Background.ca` inside the `.tendies`.
 
-the editor flattens the design into one PNG. animations, emitters, and liquid glass from CAPlayground are preserved only when you add the original `.ca` project to the library.
+the photo editor flattens the design into one PNG. animations and emitters from imported `.ca` projects are preserved only when you add the original `.ca` project to the library.
 
 ---
 
@@ -93,7 +106,8 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 
 - `.tendies` is a zipped PosterBoard descriptor. this app uses CAPlayground's `tendies.zip` template (`LayeredAnimation`) and `gyro-tendies.zip` (`ParameterizedCA`).
 - descriptor IDs are re-randomised on import, same as Erosion.
-- `.passthm` is a zipped `TelephonyUI-10` image cache. only the currently selected light/dark appearance is written when applying.
+- particles are written as a `CAEmitterLayer` with one `CAEmitterCell`. the PNG is capped at 128 px and embedded in `Background.ca`.
+- `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying picks the appearance that matches the current Phone style.
 - the app group is read dynamically from the signature. the fallback string only exists to show a useful warning.
 
 ---
@@ -107,4 +121,4 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 - **CAPlayground** templates: CC BY-NC-SA 4.0. [CAPlayground](https://github.com/CAPlayground/CAPlayground).
 - the bundled ASCII mascot was supplied by the project owner. no third-party avatar art is shipped in this fork.
 
-the original Erosion app icon, preview image, and pfps were removed. femboycustomise ships only the ASCII mascot and generated pink assets.
+the original Erosion app icon, preview image, and pfps were removed. femboycustomise ships only the ASCII mascot and generated monochrome assets.

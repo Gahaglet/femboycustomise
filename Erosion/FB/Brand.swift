@@ -2,26 +2,30 @@
 //  Brand.swift
 //  femboycustomise
 //
-//  Pink, black, hearts, and a suspicious amount of ASCII.
+//  Near-black, silver, ASCII, and a suspicious amount of terminal.
 //
 
 import SwiftUI
 import UIKit
 
 enum FBTheme {
-    static let bg = Color(red: 0.035, green: 0.018, blue: 0.055)
-    static let bgLift = Color(red: 0.075, green: 0.035, blue: 0.105)
-    static let card = Color(red: 0.105, green: 0.045, blue: 0.135)
-    static let pink = Color(red: 1.0, green: 0.373, blue: 0.718)
-    static let hotPink = Color(red: 1.0, green: 0.18, blue: 0.60)
-    static let softPink = Color(red: 1.0, green: 0.72, blue: 0.87)
-    static let lilac = Color(red: 0.72, green: 0.52, blue: 1.0)
-    static let cream = Color(red: 1.0, green: 0.95, blue: 0.98)
-    static let muted = Color(red: 0.68, green: 0.56, blue: 0.70)
+    // Neutral, slightly cool near-black. Nothing here is pure black, so cards
+    // and sheets still have an edge on OLED panels.
+    static let bg = Color(red: 0.031, green: 0.033, blue: 0.038)
+    static let bgLift = Color(red: 0.062, green: 0.065, blue: 0.073)
+    static let card = Color(red: 0.094, green: 0.098, blue: 0.109)
+
+    // Silver accent scale. Every screen pulls from one monochrome palette.
+    static let accent = Color(red: 0.84, green: 0.86, blue: 0.90)
+    static let accentStrong = Color(red: 0.97, green: 0.975, blue: 0.985)
+    static let accentSoft = Color(red: 0.70, green: 0.72, blue: 0.77)
+    static let steel = Color(red: 0.46, green: 0.485, blue: 0.54)
+    static let cream = Color(red: 0.95, green: 0.95, blue: 0.96)
+    static let muted = Color(red: 0.52, green: 0.535, blue: 0.58)
 
     static var gradient: LinearGradient {
         LinearGradient(
-            colors: [hotPink, pink, lilac],
+            colors: [accentStrong, accent, steel],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -31,14 +35,14 @@ enum FBTheme {
         ZStack {
             bg.ignoresSafeArea()
             RadialGradient(
-                colors: [pink.opacity(0.23), .clear],
+                colors: [accent.opacity(0.075), .clear],
                 center: .topTrailing,
                 startRadius: 10,
                 endRadius: 480
             )
             .ignoresSafeArea()
             RadialGradient(
-                colors: [lilac.opacity(0.15), .clear],
+                colors: [steel.opacity(0.09), .clear],
                 center: .bottomLeading,
                 startRadius: 10,
                 endRadius: 420
@@ -76,7 +80,7 @@ struct FBGlassCard: ViewModifier {
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .strokeBorder(
                                 LinearGradient(
-                                    colors: [FBTheme.pink.opacity(0.45), FBTheme.lilac.opacity(0.18)],
+                                    colors: [FBTheme.accent.opacity(0.20), FBTheme.accent.opacity(0.05)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
@@ -84,7 +88,7 @@ struct FBGlassCard: ViewModifier {
                             )
                     }
             }
-            .shadow(color: FBTheme.hotPink.opacity(0.12), radius: 20, y: 10)
+            .shadow(color: Color.black.opacity(0.38), radius: 20, y: 10)
     }
 }
 
@@ -106,7 +110,7 @@ struct FBLabel: View {
                 .font(.caption.weight(.heavy))
                 .tracking(1.4)
         }
-        .foregroundStyle(FBTheme.softPink)
+        .foregroundStyle(FBTheme.accentSoft)
     }
 }
 
@@ -123,7 +127,7 @@ struct FBHero: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .clipped()
-                .opacity(0.67)
+                .opacity(0.58)
                 .overlay {
                     LinearGradient(
                         colors: [.clear, FBTheme.bg.opacity(0.35), FBTheme.bg],
@@ -138,14 +142,14 @@ struct FBHero: View {
                     .foregroundStyle(FBTheme.cream)
                 Text(subtitle)
                     .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
             .padding(20)
         }
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(FBTheme.pink.opacity(0.25), lineWidth: 1)
+                .strokeBorder(FBTheme.accent.opacity(0.14), lineWidth: 1)
         }
     }
 }
@@ -166,7 +170,7 @@ struct FBHeart: View {
         Image(systemName: "heart.fill")
             .foregroundStyle(FBTheme.gradient)
             .scaleEffect(beat ? 1.12 : 1.0)
-            .shadow(color: FBTheme.pink.opacity(0.7), radius: 10)
+            .shadow(color: FBTheme.accent.opacity(0.35), radius: 10)
             .onAppear {
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                     beat = true
@@ -182,7 +186,7 @@ struct FBSplashView: View {
         ZStack {
             FBTheme.bg.ignoresSafeArea()
             RadialGradient(
-                colors: [FBTheme.hotPink.opacity(0.35), .clear],
+                colors: [FBTheme.accent.opacity(0.10), .clear],
                 center: .center,
                 startRadius: 20,
                 endRadius: 420
@@ -192,13 +196,13 @@ struct FBSplashView: View {
             VStack(spacing: 18) {
                 ASCIIArtView()
                     .frame(maxWidth: 330)
-                    .shadow(color: FBTheme.pink.opacity(glow ? 0.6 : 0.2), radius: glow ? 30 : 10)
+                    .shadow(color: FBTheme.accent.opacity(glow ? 0.35 : 0.10), radius: glow ? 30 : 10)
                 Text("femboycustomise")
                     .font(.system(size: 28, weight: .black, design: .rounded))
                     .foregroundStyle(FBTheme.cream)
-                Text("loading the pink stuff...")
+                Text("loading the sandbox...")
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
             .padding(28)
         }

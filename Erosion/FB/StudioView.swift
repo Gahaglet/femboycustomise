@@ -27,13 +27,13 @@ struct StudioView: View {
                 VStack(spacing: 16) {
                     header
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Button {
                             showImporter = true
                         } label: {
                             studioAction(
                                 title: "import .ca",
-                                subtitle: "CAPlayground project",
+                                subtitle: "ca project",
                                 symbol: "square.and.arrow.down.fill"
                             )
                         }
@@ -41,9 +41,18 @@ struct StudioView: View {
 
                         NavigationLink(destination: StaticEditorView()) {
                             studioAction(
-                                title: "editor",
-                                subtitle: "make it from a photo",
+                                title: "photo",
+                                subtitle: "static wallpaper",
                                 symbol: "paintbrush.pointed.fill"
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink(destination: ParticleStudioView()) {
+                            studioAction(
+                                title: "particles",
+                                subtitle: "png emitter",
+                                symbol: "sparkles"
                             )
                         }
                         .buttonStyle(.plain)
@@ -51,10 +60,10 @@ struct StudioView: View {
 
                     if isImporting {
                         HStack(spacing: 10) {
-                            ProgressView().tint(FBTheme.pink)
+                            ProgressView().tint(FBTheme.accent)
                             Text("unpacking project...")
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(FBTheme.softPink)
+                                .foregroundStyle(FBTheme.accentSoft)
                         }
                         .fbCard(padding: 13, radius: 18)
                     }
@@ -75,7 +84,7 @@ struct StudioView: View {
                         }
                     }
 
-                    Text("imported .ca projects keep their original CoreAnimation layers when applied. the editor is for flat, static wallpapers.")
+                    Text("imported .ca projects keep their original CoreAnimation layers when applied. photo flattens a design; particles writes a real CAEmitterLayer into the tendies template.")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(FBTheme.muted)
                         .multilineTextAlignment(.center)
@@ -103,7 +112,7 @@ struct StudioView: View {
                     .foregroundStyle(FBTheme.cream)
                 Text("\(store.projects.count) project\(store.projects.count == 1 ? "" : "s") · on-device")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
             }
             Spacer()
             Image(systemName: "square.3.layers.3d")
@@ -135,7 +144,7 @@ struct StudioView: View {
             .buttonStyle(.plain)
             .padding(.vertical, 13)
             .background(FBTheme.gradient, in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(FBTheme.bg)
             .padding(.horizontal, 20)
         }
         .fbCard(padding: 20, radius: 28)
@@ -145,7 +154,7 @@ struct StudioView: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .black))
-                .foregroundStyle(FBTheme.pink)
+                .foregroundStyle(FBTheme.accent)
             Text(title)
                 .font(.system(size: 15, weight: .black, design: .rounded))
                 .foregroundStyle(FBTheme.cream)
@@ -155,11 +164,11 @@ struct StudioView: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(12)
         .background(FBTheme.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(FBTheme.pink.opacity(0.18), lineWidth: 1)
+                .strokeBorder(FBTheme.accent.opacity(0.18), lineWidth: 1)
         }
     }
 
@@ -176,7 +185,7 @@ struct StudioView: View {
                         .overlay {
                             Image(systemName: "square.3.layers.3d")
                                 .font(.title)
-                                .foregroundStyle(.white.opacity(0.85))
+                                .foregroundStyle(FBTheme.bg.opacity(0.7))
                         }
                 }
             }
@@ -190,7 +199,7 @@ struct StudioView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(FBTheme.bg.opacity(0.8), in: Capsule())
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
                     .padding(8)
             }
 
@@ -274,7 +283,7 @@ struct CAProjectDetailView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle.fill")
-                        .foregroundStyle(FBTheme.softPink)
+                        .foregroundStyle(FBTheme.accentSoft)
                 }
             }
         }
@@ -317,7 +326,7 @@ struct CAProjectDetailView: View {
                             .foregroundStyle(FBTheme.cream)
                         Text(project.isGyro ? "ParameterizedCA · gyro" : "LayeredAnimation")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(FBTheme.softPink)
+                            .foregroundStyle(FBTheme.accentSoft)
                     }
                     .padding(16)
                 }
@@ -343,7 +352,7 @@ struct CAProjectDetailView: View {
                  ? "this project uses one Wallpaper.ca and wants device motion. it goes into the gyro template."
                  : "this project uses Background.ca + Floating.ca. the original CA folders are copied into the layered template, so animation and emitters stay intact.")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(FBTheme.softPink.opacity(0.9))
+                .foregroundStyle(FBTheme.accentSoft.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .fbCard()
@@ -363,7 +372,7 @@ struct CAProjectDetailView: View {
             .background(FBTheme.card, in: Capsule())
             .foregroundStyle(FBTheme.cream)
             .overlay {
-                Capsule().strokeBorder(FBTheme.pink.opacity(0.3), lineWidth: 1)
+                Capsule().strokeBorder(FBTheme.accent.opacity(0.3), lineWidth: 1)
             }
             .disabled(isWorking)
 
@@ -377,7 +386,7 @@ struct CAProjectDetailView: View {
             .buttonStyle(.plain)
             .padding(.vertical, 14)
             .background(FBTheme.gradient, in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(FBTheme.bg)
             .disabled(isWorking)
 
             if pbContainerHash.isEmpty {
@@ -394,61 +403,84 @@ struct CAProjectDetailView: View {
             .font(.system(size: 9, weight: .heavy, design: .rounded))
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(on ? FBTheme.pink.opacity(0.18) : FBTheme.bgLift, in: Capsule())
-            .foregroundStyle(on ? FBTheme.pink : FBTheme.muted)
+            .background(on ? FBTheme.accent.opacity(0.18) : FBTheme.bgLift, in: Capsule())
+            .foregroundStyle(on ? FBTheme.accent : FBTheme.muted)
     }
 
     private func addToLibrary(applyNow: Bool) {
         isWorking = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        FBHUD.shared.begin(applyNow ? "building + applying" : "building wallpaper", lines: [
+            "packing \(project.layerSummary)",
+            "writing Wallpaper.plist",
+            "validating .tendies archive"
+        ])
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             defer { isWorking = false }
             do {
                 let url = try store.buildTendies(for: project)
                 generated = url
                 guard let object = pbHandler.makeObjectFromTendies(at: url) else {
-                    Alertinator.shared.alert(
-                        title: "build failed",
-                        body: "the .tendies was created but PosterBoard could not read it. make sure the project has valid CA files."
-                    )
+                    let message = "the .tendies was created but PosterBoard could not read it. make sure the project has valid CA files."
+                    FBHUD.shared.fail(message) {
+                        Alertinator.shared.alert(title: "build failed", body: message)
+                    }
                     return
                 }
                 PosterBoardService.shared.addObject(object)
 
                 if applyNow {
                     guard !pbContainerHash.isEmpty else {
-                        Alertinator.shared.alert(
-                            title: "saved to wallpapers",
-                            body: "the wallpaper is in the library, but PosterBoard is not connected. fetch containers on the home screen, then apply it from the wallpapers tab."
-                        )
+                        FBHUD.shared.complete(lines: [
+                            "[ok] saved to wallpapers",
+                            "[!] PosterBoard is not connected"
+                        ], acceptLabel: "ok") {
+                            Alertinator.shared.alert(
+                                title: "saved to wallpapers",
+                                body: "the wallpaper is in the library, but PosterBoard is not connected. fetch containers on the home screen, then apply it from the wallpapers tab."
+                            )
+                        }
                         return
                     }
                     PosterBoardService.shared.selectOnly(id: object.id)
                     let result = PosterBoardService.shared.applyObjects([object])
                     if result.0 {
                         Haptic.shared.play(.soft)
-                        Alertinator.shared.alert(
-                            title: "applied \(project.name)",
-                            body: "PosterBoard will open. kill it from the app switcher, then open it again to see the new wallpaper.",
-                            showCancel: false,
-                            actionLabel: "open PosterBoard"
-                        ) {
-                            openApp(withBID: SysBID.poster)
+                        FBHUD.shared.complete(lines: [
+                            "[ok] descriptor copied",
+                            "[ok] restart PosterBoard to load it"
+                        ], acceptLabel: "open posterboard") {
+                            Alertinator.shared.alert(
+                                title: "applied \(project.name)",
+                                body: "PosterBoard will open. kill it from the app switcher, then open it again to see the new wallpaper.",
+                                showCancel: false,
+                                actionLabel: "open PosterBoard"
+                            ) {
+                                openApp(withBID: SysBID.poster)
+                            }
                         }
                     } else {
-                        Alertinator.shared.alert(
-                            title: "saved, but apply failed",
-                            body: result.1.isEmpty ? "reset wallpapers in the wallpapers tab and try again." : result.1
-                        )
+                        let message = result.1.isEmpty ? "reset wallpapers in the wallpapers tab and try again." : result.1
+                        FBHUD.shared.fail(message) {
+                            Alertinator.shared.alert(title: "saved, but apply failed", body: message)
+                        }
                     }
                 } else {
                     Haptic.shared.play(.soft)
-                    Alertinator.shared.alert(
-                        title: "added to wallpapers",
-                        body: "\(object.descrNames.count) descriptor(s) imported. apply it from the wallpapers tab when you're ready."
-                    )
+                    FBHUD.shared.complete(lines: [
+                        "[ok] \(object.descrNames.count) descriptor(s) imported",
+                        "[ok] available in the wallpapers tab"
+                    ], acceptLabel: "nice") {
+                        Alertinator.shared.alert(
+                            title: "added to wallpapers",
+                            body: "\(object.descrNames.count) descriptor(s) imported. apply it from the wallpapers tab when you're ready."
+                        )
+                    }
                 }
             } catch {
-                Alertinator.shared.alert(title: "build failed", body: error.localizedDescription)
+                FBHUD.shared.fail(error.localizedDescription) {
+                    Alertinator.shared.alert(title: "build failed", body: error.localizedDescription)
+                }
             }
         }
     }
@@ -588,7 +620,7 @@ struct StaticEditorView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .strokeBorder(FBTheme.pink.opacity(0.28), lineWidth: 1)
+                            .strokeBorder(FBTheme.accent.opacity(0.28), lineWidth: 1)
                     }
                 }
                 .aspectRatio(393.0 / 852.0, contentMode: .fit)
@@ -604,7 +636,7 @@ struct StaticEditorView: View {
                     .background(FBTheme.card, in: Capsule())
                     .foregroundStyle(FBTheme.cream)
                     .overlay {
-                        Capsule().strokeBorder(FBTheme.pink.opacity(0.3), lineWidth: 1)
+                        Capsule().strokeBorder(FBTheme.accent.opacity(0.3), lineWidth: 1)
                     }
                 }
 
@@ -637,7 +669,7 @@ struct StaticEditorView: View {
                                         .fill(LinearGradient(colors: option.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                                         .frame(width: 34, height: 34)
                                         .overlay {
-                                            Circle().strokeBorder(style == option ? FBTheme.pink : .clear, lineWidth: 2)
+                                            Circle().strokeBorder(style == option ? FBTheme.accent : .clear, lineWidth: 2)
                                         }
                                     Text(option.title)
                                         .font(.system(size: 8, weight: .bold, design: .rounded))
@@ -660,7 +692,7 @@ struct StaticEditorView: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, 14)
                 .background(FBTheme.gradient, in: Capsule())
-                .foregroundStyle(.white)
+                .foregroundStyle(FBTheme.bg)
                 .disabled(isSaving)
 
                 Text("the editor flattens your design into one PNG and wraps it in a valid .tendies. animations and emitters from imported .ca projects are preserved in the studio, not here.")
@@ -694,14 +726,14 @@ struct StaticEditorView: View {
             HStack {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(FBTheme.softPink)
+                    .foregroundStyle(FBTheme.accentSoft)
                 Spacer()
                 Text(String(format: "%.2f", value.wrappedValue))
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(FBTheme.muted)
             }
             Slider(value: value, in: range)
-                .tint(FBTheme.pink)
+                .tint(FBTheme.accent)
         }
     }
 
@@ -711,6 +743,11 @@ struct StaticEditorView: View {
             return
         }
         isSaving = true
+        FBHUD.shared.begin("rendering wallpaper", lines: [
+            "flattening preview at 3x",
+            "wrapping static background",
+            "validating .tendies archive"
+        ])
 
         let canvas = StaticWallpaperCanvas(
             image: image,
@@ -723,29 +760,42 @@ struct StaticEditorView: View {
             height: 852
         )
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             defer { isSaving = false }
             let renderer = ImageRenderer(content: canvas)
             renderer.scale = 3.0
             guard let rendered = renderer.uiImage else {
-                Alertinator.shared.alert(title: "render failed", body: "the preview could not be converted to an image.")
+                let message = "the preview could not be converted to an image."
+                FBHUD.shared.fail(message) {
+                    Alertinator.shared.alert(title: "render failed", body: message)
+                }
                 return
             }
             do {
                 let name = caption.isEmpty ? "femboycustomise edit" : caption
                 let url = try TendiesBuilder.buildStatic(image: rendered, name: name)
                 guard let object = pbHandler.makeObjectFromTendies(at: url) else {
-                    Alertinator.shared.alert(title: "posterboard rejected it", body: "the .tendies was built but PosterBoard could not read it.")
+                    let message = "the .tendies was built but PosterBoard could not read it."
+                    FBHUD.shared.fail(message) {
+                        Alertinator.shared.alert(title: "posterboard rejected it", body: message)
+                    }
                     return
                 }
                 PosterBoardService.shared.addObject(object)
                 Haptic.shared.play(.soft)
-                Alertinator.shared.alert(
-                    title: "wallpaper added",
-                    body: "it is in the wallpapers tab now. select it and hit apply when you're ready."
-                )
+                FBHUD.shared.complete(lines: [
+                    "[ok] static wallpaper rendered",
+                    "[ok] available in the wallpapers tab"
+                ], acceptLabel: "nice") {
+                    Alertinator.shared.alert(
+                        title: "wallpaper added",
+                        body: "it is in the wallpapers tab now. select it and hit apply when you're ready."
+                    )
+                }
             } catch {
-                Alertinator.shared.alert(title: "build failed", body: error.localizedDescription)
+                FBHUD.shared.fail(error.localizedDescription) {
+                    Alertinator.shared.alert(title: "build failed", body: error.localizedDescription)
+                }
             }
         }
     }

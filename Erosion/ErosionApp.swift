@@ -2,7 +2,7 @@
 //  ErosionApp.swift
 //  femboycustomise
 //
-//  App entry. Same exploit plumbing as Erosion, pinker clothes.
+//  App entry. Same exploit plumbing as Erosion, quieter clothes.
 //
 
 import SwiftUI
@@ -65,13 +65,16 @@ struct FemboyCustomiseApp: App {
                         }
                         .tag(4)
                 }
-                .tint(FBTheme.pink)
+                .tint(FBTheme.accent)
 
                 if showSplash {
                     FBSplashView()
                         .transition(.opacity)
                         .zIndex(10)
                 }
+
+                FBHUDOverlay()
+                    .zIndex(100)
             }
             .environmentObject(mgr)
             .preferredColorScheme(.dark)

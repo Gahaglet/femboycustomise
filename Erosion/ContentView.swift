@@ -2,7 +2,7 @@
 //  ContentView.swift
 //  femboycustomise
 //
-//  Home. Pink, loud, and actually useful.
+//  Home. Near-black, loud, and actually useful.
 //
 
 import SwiftUI
@@ -32,8 +32,6 @@ struct ContentView: View {
 
                     latestWallpapers
 
-                    starterPack
-
                     setupCard
 
                     Text("built on Erosion · GPLv3 · CAPlayground template CC BY-NC-SA 4.0")
@@ -52,7 +50,7 @@ struct ContentView: View {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape.fill")
-                            .foregroundStyle(FBTheme.softPink)
+                            .foregroundStyle(FBTheme.accentSoft)
                     }
                 }
             }
@@ -80,12 +78,12 @@ struct ContentView: View {
                 FBStatusPill(
                     text: status.displayName,
                     symbol: "iphone.gen3",
-                    tint: FBTheme.softPink
+                    tint: FBTheme.accentSoft
                 )
                 FBStatusPill(
                     text: "iOS \(status.systemVersion)",
                     symbol: "heart.text.square.fill",
-                    tint: status.isSupportedOS ? FBTheme.pink : .orange
+                    tint: status.isSupportedOS ? FBTheme.accent : .orange
                 )
                 FBStatusPill(
                     text: status.isSupportedOS ? "worse_query ready" : "unsupported",
@@ -107,7 +105,7 @@ struct ContentView: View {
                     title: "tendies",
                     subtitle: "lock screen packs",
                     symbol: "photo.stack.fill",
-                    tint: FBTheme.pink
+                    tint: FBTheme.accent
                 ) {
                     selectedTab = 1
                 }
@@ -116,16 +114,16 @@ struct ContentView: View {
                     title: "dialer",
                     subtitle: "passthm key skins",
                     symbol: "circle.grid.3x3.fill",
-                    tint: FBTheme.lilac
+                    tint: FBTheme.steel
                 ) {
                     selectedTab = 2
                 }
 
                 FBQuickAction(
                     title: "ca studio",
-                    subtitle: "import + edit",
+                    subtitle: "photo + particles",
                     symbol: "square.3.layers.3d",
-                    tint: FBTheme.softPink
+                    tint: FBTheme.accentSoft
                 ) {
                     selectedTab = 3
                 }
@@ -154,7 +152,7 @@ struct ContentView: View {
                 } label: {
                     Text("see all")
                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(FBTheme.pink)
+                        .foregroundStyle(FBTheme.accent)
                 }
             }
 
@@ -167,7 +165,7 @@ struct ContentView: View {
                         Text("nothing imported yet")
                             .font(.system(size: 15, weight: .black, design: .rounded))
                             .foregroundStyle(FBTheme.cream)
-                        Text("install a starter pack or import a .tendies file.")
+                        Text("import a .tendies file, or build one in the studio.")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(FBTheme.muted)
                     }
@@ -195,7 +193,7 @@ struct ContentView: View {
                                             .overlay {
                                                 Image(systemName: "photo")
                                                     .font(.title2)
-                                                    .foregroundStyle(.white.opacity(0.85))
+                                                    .foregroundStyle(FBTheme.bg.opacity(0.7))
                                             }
                                     }
 
@@ -216,48 +214,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - starter pack
-
-    private var starterPack: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FBLabel(title: "starter pack", symbol: "gift.fill")
-
-            ForEach(FBPacks.wallpapers) { pack in
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .fill(FBTheme.gradient)
-                            .frame(width: 48, height: 48)
-                        Image(systemName: pack.symbol)
-                            .font(.system(size: 19, weight: .black))
-                            .foregroundStyle(.white)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(pack.title)
-                            .font(.system(size: 14, weight: .black, design: .rounded))
-                            .foregroundStyle(FBTheme.cream)
-                        Text(pack.subtitle)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(FBTheme.muted)
-                    }
-                    Spacer()
-                    Button {
-                        install(pack)
-                    } label: {
-                        Text("add")
-                            .font(.system(size: 12, weight: .heavy, design: .rounded))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(FBTheme.pink, in: Capsule())
-                            .foregroundStyle(FBTheme.bg)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .fbCard(padding: 12, radius: 20)
-            }
-        }
-    }
-
     // MARK: - setup
 
     private var setupCard: some View {
@@ -267,7 +223,7 @@ struct ContentView: View {
                 Spacer()
                 if mgr.isFetching {
                     ProgressView()
-                        .tint(FBTheme.pink)
+                        .tint(FBTheme.accent)
                 }
             }
 
@@ -287,7 +243,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .padding(.vertical, 11)
-            .background(FBTheme.pink.opacity(0.95), in: Capsule())
+            .background(FBTheme.accent.opacity(0.95), in: Capsule())
             .foregroundStyle(FBTheme.bg)
             .disabled(mgr.isFetching)
 
@@ -303,7 +259,7 @@ struct ContentView: View {
         HStack(spacing: 9) {
             Image(systemName: ok ? "heart.fill" : "heart.slash")
                 .font(.system(size: 11, weight: .black))
-                .foregroundStyle(ok ? FBTheme.pink : FBTheme.muted)
+                .foregroundStyle(ok ? FBTheme.accent : FBTheme.muted)
                 .frame(width: 16)
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -311,7 +267,7 @@ struct ContentView: View {
             Spacer()
             Text(detail)
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(ok ? FBTheme.softPink : FBTheme.muted)
+                .foregroundStyle(ok ? FBTheme.accentSoft : FBTheme.muted)
         }
     }
 
@@ -344,27 +300,6 @@ struct ContentView: View {
         }
     }
 
-    private func install(_ pack: FBPack) {
-        guard let url = FBPacks.url(for: pack) else {
-            Alertinator.shared.alert(title: "pack missing", body: "this starter pack was not bundled correctly.")
-            return
-        }
-        guard let object = pbHandler.makeObjectFromTendies(at: url) else {
-            Alertinator.shared.alert(
-                title: "could not install pack",
-                body: "the bundled .tendies file could not be unpacked. rebuild the app and try again."
-            )
-            return
-        }
-        PosterBoardService.shared.addObject(object)
-        wallpapers = PosterBoardService.shared.storedObjects
-        Haptic.shared.play(.soft)
-        Alertinator.shared.alert(
-            title: "added \(pack.title)",
-            body: "it is in the wallpapers tab now. pick it, hit apply, then restart PosterBoard.",
-            showCancel: false
-        )
-    }
 }
 
 // MARK: - little components

@@ -139,7 +139,7 @@ struct DeviceCheckView: View {
                                 .foregroundStyle(FBTheme.cream)
                             Text("iOS \(status.systemVersion) (\(status.build))")
                                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(FBTheme.softPink)
+                                .foregroundStyle(FBTheme.accentSoft)
                         }
                         Spacer()
                         Text(status.compatibilityTitle)
@@ -179,14 +179,14 @@ struct DeviceCheckView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .tint(FBTheme.pink)
+                    .tint(FBTheme.accent)
 
                     if let device = FBDevices.all.first(where: { $0.identifiers.contains(selected) }) {
                         HStack {
                             Text(device.label)
                             Spacer()
                             Text(device.note)
-                                .foregroundStyle(FBTheme.softPink)
+                                .foregroundStyle(FBTheme.accentSoft)
                         }
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
@@ -202,7 +202,7 @@ struct DeviceCheckView: View {
         .background(FBTheme.background)
         .navigationTitle("Device")
         .navigationBarTitleDisplayMode(.inline)
-        .tint(FBTheme.pink)
+        .tint(FBTheme.accent)
     }
 
     @ViewBuilder
@@ -210,7 +210,7 @@ struct DeviceCheckView: View {
         HStack(spacing: 10) {
             Image(systemName: on ? "heart.fill" : "xmark")
                 .font(.caption.weight(.black))
-                .foregroundStyle(on ? FBTheme.pink : FBTheme.muted)
+                .foregroundStyle(on ? FBTheme.accent : FBTheme.muted)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
