@@ -82,7 +82,7 @@ the output uses Phone's real cache names (for example `en-2-A B C--white.png`), 
 - **photo**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`. turn on **particles**, pick a transparent PNG, choose a direction, and tune speed, size, spread and count to keep it moving above the photo.
 - **particles**: build a sprite-only moving wallpaper. choose **from top** / **down left** / **down right**, then tune the same controls. the preview and the exported `.tendies` share one planner, so they move the same way.
 
-every photo wallpaper — with or without particles — uses the working LayeredAnimation layout: the flattened photo and each particle are `CALayer` sublayers of `FLOATING`, with `CAKeyframeAnimation` paths for the particles. `Background.ca` stays an empty black root with the template script and state blocks; the old builder put the photo on that root and PosterBoard rendered it as a black screen. descriptor/asset identifiers stay in sync when the wallpaper is imported.
+every photo wallpaper — with or without particles — uses the working LayeredAnimation layout: the flattened photo is a full-canvas `CALayer` sublayer of `BACKGROUND` (never the root layer's `<contents>`), and each particle is a `CALayer` sublayer of `FLOATING` with `CAKeyframeAnimation` paths. `Background.ca` keeps the template script and state blocks. descriptor, wallpaper, asset and userInfo identifiers are written together and re-synchronized on import and apply, because a mismatch makes PosterBoard render an empty black wallpaper.
 
 ---
 

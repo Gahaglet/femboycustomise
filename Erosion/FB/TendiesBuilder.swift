@@ -65,10 +65,10 @@ enum TendiesBuilder {
         )
     }
 
-    /// Photo, particles, or both. The well-tested LayeredAnimation layout keeps
-    /// artwork in the Floating CA, where PosterBoard renders CGImage sublayers.
-    /// The old code put the photo directly on the Background root, which shows
-    /// as a black screen on current iOS builds.
+    /// Photo, particles, or both. The photo is a normal Background sublayer and
+    /// the particles are Floating sublayers, matching the two proven
+    /// LayeredAnimation layouts. The old code put the photo on the Background
+    /// root's <contents>, which no working sample does.
     private static func buildLayered(
         photo: UIImage?,
         particleImage: UIImage?,
@@ -88,23 +88,22 @@ enum TendiesBuilder {
             throw TendiesBuilderError.brokenTemplate
         }
 
-        // Keep Background.ca's script file and metadata, but replace its
-        // rendered content with a plain black root. The photo lives in Floating.
-        try layeredBackgroundMain().write(
-            to: background.appendingPathComponent("main.caml"),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        let assets = floating.appendingPathComponent("assets", isDirectory: true)
-        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        // A full-screen photo belongs on a sublayer of Background, exactly where
+        // a CAPlayground image layer lives. Keep the root's <contents> empty;
+        // no working sample puts artwork there. Particles stay in Floating so
+        // they keep moving over the photo.
+        let backgroundAssets = background.appendingPathComponent("assets", isDirectory: true)
+        try fm.createDirectory(at: backgroundAssets, withIntermediateDirectories: true)
 
         var photoPNG: Data?
         if let photo {
             photoPNG = screenPNG(photo)
             guard let photoPNG else { throw TendiesBuilderError.emptyImage }
-            try photoPNG.write(to: assets.appendingPathComponent("wallpaper.png"), options: .atomic)
+            try photoPNG.write(to: backgroundAssets.appendingPathComponent("wallpaper.png"), options: .atomic)
         }
+
+        let floatingAssets = floating.appendingPathComponent("assets", isDirectory: true)
+        try fm.createDirectory(at: floatingAssets, withIntermediateDirectories: true)
 
         var sprite: UIImage?
         if let particleImage, let settings, particleImage.size != .zero {
@@ -112,11 +111,16 @@ enum TendiesBuilder {
             guard let spritePNG = sprite?.pngData() else {
                 throw TendiesBuilderError.emptyImage
             }
-            try spritePNG.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
+            try spritePNG.write(to: floatingAssets.appendingPathComponent("particle.png"), options: .atomic)
         }
 
+        try layeredBackgroundMain(hasPhoto: photoPNG != nil).write(
+            to: background.appendingPathComponent("main.caml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
         try layeredFloatingMain(
-            hasPhoto: photoPNG != nil,
             sprite: sprite,
             settings: settings
         ).write(
@@ -315,32 +319,11 @@ enum TendiesBuilder {
     </plist>
     """
 
-    /// The Background CA in the working LayeredAnimation samples is an empty
-    /// root with the template script. It must not carry the photo as its root
-    /// contents; PosterBoard renders that as a black screen. Keep the script so
-    /// the template's own state machinery stays valid.
-    private static func layeredBackgroundMain() -> String {
-        """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" geometryFlipped="1" hidden="0" name="Root Layer" position="195 422" speed="1">
-            <backgroundColor value="0 0 0"/>
-            <sublayers/>
-            <scriptObject relativePath="/assets/Root_Layer.js" src="assets/Root_Layer.js"/>
-        \(layeredStateBlocks)
-          </CALayer>
-        </caml>
-        """
-    }
-
-    /// The Floating CA is where the known-good photo wallpapers keep images.
-    /// Photo and particles are direct sublayers of its root, above the black
-    /// Background CA.
-    private static func layeredFloatingMain(
-        hasPhoto: Bool,
-        sprite: UIImage?,
-        settings: ParticleSettings?
-    ) -> String {
+    /// A full-screen photo is a normal sublayer of the Background root, the
+    /// same shape CAPlayground writes for an image layer. Keep the root layer's
+    /// <contents> empty, as every working sample does. The root stays unflipped
+    /// so CAML y grows downward, like UIKit and CAPlayground.
+    private static func layeredBackgroundMain(hasPhoto: Bool) -> String {
         var photoLayer = ""
         if hasPhoto {
             photoLayer = """
@@ -353,16 +336,31 @@ enum TendiesBuilder {
             """
         }
 
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" geometryFlipped="0" hidden="0" name="Root Layer" position="195 422" speed="1">
+            <backgroundColor value="0 0 0"/>
+            <sublayers>
+        \(photoLayer)    </sublayers>
+            <scriptObject relativePath="/assets/Root_Layer.js" src="assets/Root_Layer.js"/>
+        \(layeredStateBlocks)
+          </CALayer>
+        </caml>
+        """
+    }
+
+    /// Particles live in Floating, above the photo. The root is unflipped, and
+    /// the planner already works in top-down coordinates, so no y conversion.
+    private static func layeredFloatingMain(
+        sprite: UIImage?,
+        settings: ParticleSettings?
+    ) -> String {
         var particleLayers = ""
         if let sprite, let settings {
             let plans = ParticlePlanner.plans(sprite: sprite, settings: settings, canvas: CGSize(width: 390, height: 844))
             for (index, plan) in plans.enumerated() {
-                particleLayers += particleLayerXML(
-                    plan,
-                    index: index,
-                    docHeight: 844,
-                    flipY: true
-                )
+                particleLayers += particleLayerXML(plan, index: index)
             }
         }
 
@@ -371,7 +369,7 @@ enum TendiesBuilder {
         <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
           <CALayer id="1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" hidden="0" name="Root Layer" position="195 422">
             <sublayers>
-        \(photoLayer)\(particleLayers)    </sublayers>
+        \(particleLayers)    </sublayers>
         \(layeredStateBlocks)
           </CALayer>
         </caml>
@@ -380,15 +378,12 @@ enum TendiesBuilder {
 
     private static func particleLayerXML(
         _ plan: ParticlePlan,
-        index: Int,
-        docHeight: Double,
-        flipY: Bool
+        index: Int
     ) -> String {
-        // The planner runs in UIKit coordinates (y down). CAML layers use
-        // y-up, so flip the particle positions on the way out. The photo layer
-        // is full-canvas and does not need a transform.
-        let startY = flipY ? docHeight - Double(plan.start.y) : Double(plan.start.y)
-        let endY = flipY ? docHeight - Double(plan.end.y) : Double(plan.end.y)
+        // The planner runs in UIKit coordinates (y down). The Floating root is
+        // unflipped, so CAML y also grows downward; keep the values as they are.
+        let startY = Double(plan.start.y)
+        let endY = Double(plan.end.y)
         let width = Double(plan.size.width)
         let height = Double(plan.size.height)
 
@@ -633,6 +628,7 @@ enum TendiesBuilder {
         }
         for plistURL in wallpaperPlists {
             try validateWallpaperPlist(plistURL)
+            try validateDescriptorIdentifiers(for: plistURL)
         }
     }
 
@@ -707,6 +703,47 @@ enum TendiesBuilder {
                     }
                 }
             }
+        }
+    }
+
+    /// PosterBoard pairs a descriptor with its wallpaper by identifier. The
+    /// descriptor file, Wallpaper.plist and userInfo must all carry the same
+    /// value, otherwise the wallpaper renders black even when the CA is valid.
+    private static func validateDescriptorIdentifiers(for wallpaperPlist: URL) throws {
+        guard let data = try? Data(contentsOf: wallpaperPlist),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let identifier = plist["identifier"] else {
+            throw TendiesBuilderError.invalidPackage("Wallpaper.plist has no identifier.")
+        }
+
+        let wallpaperFolder = wallpaperPlist.deletingLastPathComponent()
+        let contents = wallpaperFolder.deletingLastPathComponent()
+        let userInfo = contents.appendingPathComponent("com.apple.posterkit.provider.contents.userInfo")
+        guard let infoData = try? Data(contentsOf: userInfo),
+              let info = try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil) as? [String: Any],
+              let infoID = info["wallpaperRepresentingIdentifier"],
+              "\(infoID)" == "\(identifier)" else {
+            throw TendiesBuilderError.invalidPackage("userInfo identifier does not match Wallpaper.plist.")
+        }
+        if let fileName = info["wallpaperRepresentingFileName"] as? String,
+           fileName != wallpaperFolder.lastPathComponent {
+            throw TendiesBuilderError.invalidPackage("userInfo wallpaper filename does not match the wallpaper folder.")
+        }
+
+        var directory = wallpaperFolder
+        var descriptorRoot: URL?
+        for _ in 0..<6 {
+            if fm.fileExists(atPath: directory.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier").path) {
+                descriptorRoot = directory
+                break
+            }
+            directory = directory.deletingLastPathComponent()
+        }
+        guard let descriptorRoot,
+              let idData = try? Data(contentsOf: descriptorRoot.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")),
+              let descriptorID = String(data: idData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              descriptorID == "\(identifier)" else {
+            throw TendiesBuilderError.invalidPackage("descriptor identifier does not match Wallpaper.plist.")
         }
     }
 

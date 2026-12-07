@@ -92,6 +92,16 @@ final class PosterBoardService {
                     : container.appendingPathComponent(UUID().uuidString)
                 do {
                     try fm.copyItem(at: source, to: target)
+                    if object.targetDescr != .mercury {
+                        // Re-randomize the applied copy and rewrite every id
+                        // together. Importing an older object may have left the
+                        // descriptor id and Wallpaper.plist id out of sync,
+                        // which PosterBoard renders as a black wallpaper.
+                        pbHandler.syncIdentifiers(in: target, id: Int.random(in: 9999...99999))
+                        guard pbHandler.verifyIdentifiers(in: target) else {
+                            return (false, "the wallpaper identifiers could not be synchronized.")
+                        }
+                    }
                 } catch {
                     print("(fb-pb) failed to copy descriptor: \(error.localizedDescription)")
                     return (false, error.localizedDescription)

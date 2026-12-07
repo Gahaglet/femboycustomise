@@ -100,6 +100,9 @@ final class PBHandler {
                     tendiesObject.descrNames.append(descrName)
                     if tendiesObject.targetDescr != .mercury {
                         randomizeWPIds(targetURL)
+                        if !verifyIdentifiers(in: targetURL) {
+                            print("(pb) imported descriptor has mismatched identifiers: \(descrName)")
+                        }
                     }
                 }
                 print("(pb) imported new .tendies successfully!\nObject: \(tendiesObject)")
@@ -117,37 +120,106 @@ final class PBHandler {
     }
 
     private func randomizeWPIds(_ descrURL: URL) {
-        let id = Int.random(in: 9999...99999)
-        var descrFiles: [URL] = []
-        if let enumerator = fm.enumerator(at: descrURL, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
-            for case let fileURL as URL in enumerator {
-                let fileAtts = try? fileURL.resourceValues(forKeys: [.isRegularFileKey])
-                if fileAtts?.isRegularFile ?? false {
-                    descrFiles.append(fileURL)
-                }
-            }
-        }
-        
-        for url in descrFiles {
+        syncIdentifiers(in: descrURL, id: Int.random(in: 9999...99999))
+    }
+
+    /// Rewrites every identifier-bearing file in a descriptor.
+    ///
+    /// Do not use `FileManager.enumerator` with `.skipsPackageDescendants` here:
+    /// `.wallpaper` and `.ca` are packages, so `Wallpaper.plist` inside the
+    /// wallpaper package can be skipped. The descriptor id is then newer than
+    /// the wallpaper id, and PosterBoard cannot pair the two, which renders an
+    /// empty black wallpaper. `subpathsOfDirectory` walks package contents.
+    func syncIdentifiers(in descrURL: URL, id: Int) {
+        let files = allFiles(in: descrURL)
+        let wallpaperName = files
+            .first(where: { $0.lastPathComponent == "Wallpaper.plist" })?
+            .deletingLastPathComponent().lastPathComponent
+
+        for url in files {
             switch url.lastPathComponent {
             case "com.apple.posterkit.provider.descriptor.identifier":
                 try? String(id).data(using: .utf8)?.write(to: url)
             case "com.apple.posterkit.provider.contents.userInfo":
-                setPlistValAndWrite(url, key: "wallpaperRepresentingIdentifier", value: String(id))
+                var values: [String: Any] = ["wallpaperRepresentingIdentifier": String(id)]
+                if let wallpaperName {
+                    values["wallpaperRepresentingFileName"] = wallpaperName
+                }
+                setPlistValuesAndWrite(url, values: values)
             case "Wallpaper.plist":
                 rewriteWallpaperIdentifiers(url, id: id)
-            default: continue
+            default:
+                continue
             }
         }
+
+        print("(pb) synchronized descriptor identifiers to \(id) in \(descrURL.lastPathComponent)")
     }
-    
-    private func setPlistValAndWrite(_ url: URL, key: String, value: Any) {
+
+    /// Returns true when the descriptor id, the wallpaper id, every asset id
+    /// and the userInfo id all agree.
+    func verifyIdentifiers(in descrURL: URL) -> Bool {
+        let files = allFiles(in: descrURL)
+        guard let descriptorFile = files.first(where: { $0.lastPathComponent == "com.apple.posterkit.provider.descriptor.identifier" }),
+              let descriptorID = try? String(contentsOf: descriptorFile, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              let wallpaperURL = files.first(where: { $0.lastPathComponent == "Wallpaper.plist" }),
+              let data = fm.contents(atPath: wallpaperURL.path),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let wallpaperID = plist["identifier"] else {
+            print("(pb) identifier check failed: descriptor or wallpaper plist is missing")
+            return false
+        }
+
+        var assetIDs: [String] = []
+        if let assets = plist["assets"] as? [String: Any] {
+            for (_, assetValue) in assets {
+                guard let variants = assetValue as? [String: Any] else { continue }
+                for (_, variantValue) in variants {
+                    guard let definition = variantValue as? [String: Any],
+                          let assetID = definition["identifier"] else { continue }
+                    assetIDs.append("\(assetID)")
+                }
+            }
+        }
+
+        let wallpaperMatches = "\(wallpaperID)" == descriptorID
+        let assetsMatch = assetIDs.allSatisfy { $0 == descriptorID }
+        let userInfoMatches: Bool
+        if let userInfoURL = files.first(where: { $0.lastPathComponent == "com.apple.posterkit.provider.contents.userInfo" }),
+           let infoData = fm.contents(atPath: userInfoURL.path),
+           let info = try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil) as? [String: Any],
+           let infoID = info["wallpaperRepresentingIdentifier"] {
+            userInfoMatches = "\(infoID)" == descriptorID
+        } else {
+            userInfoMatches = true
+        }
+
+        if !(wallpaperMatches && assetsMatch && userInfoMatches) {
+            print("(pb) identifier mismatch: descriptor \(descriptorID), wallpaper \(wallpaperID), assets \(assetIDs), userInfo \(userInfoMatches)")
+        }
+        return wallpaperMatches && assetsMatch && userInfoMatches
+    }
+
+    private func allFiles(in root: URL) -> [URL] {
+        guard let subpaths = try? fm.subpathsOfDirectory(atPath: root.path) else { return [] }
+        return subpaths.compactMap { relative -> URL? in
+            let url = root.appendingPathComponent(relative)
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey]),
+                  values.isRegularFile == true else { return nil }
+            return url
+        }
+    }
+
+    private func setPlistValuesAndWrite(_ url: URL, values: [String: Any]) {
         do {
             guard let data = fm.contents(atPath: url.path),
                   var dict = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String : Any] else {
                 throw "failed to get plist!"
             }
-            dict[key] = value
+            for (key, value) in values {
+                dict[key] = value
+            }
             guard let newData = try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0) else {
                 throw "failed to serialize dict!"
             }

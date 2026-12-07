@@ -52,8 +52,8 @@ struct ParticleSettings {
     var count: Double = 32
 }
 
-/// One sprite's trip across the screen. Coordinates are UIKit-style (y down);
-/// the CAML writer flips y when it exports the layer.
+/// One sprite's trip across the screen. Coordinates are UIKit-style (y down).
+/// The Floating CAML root is unflipped, so the writer keeps these values as is.
 struct ParticlePlan {
     var size: CGSize
     var start: CGPoint
