@@ -2,7 +2,7 @@
 
 near-black, on-device iOS customisation for **iPhone 16 on iOS 26.3.1**.
 
-femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). It keeps Erosion's `worse_query` engine and adds a `.ca` importer, a `.tendies` builder, a static wallpaper editor, a PNG particle editor, a passcode-theme editor, a dialer theme library, and a device compatibility screen.
+femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotparty/Erosion). It keeps Erosion's `worse_query` engine and adds a `.ca` importer, a `.tendies` builder, a photo editor with live particles, a PNG particle editor, a passcode-theme editor, a dialer theme library, and a device compatibility screen.
 
 > ⚠️ **back up your iPhone first.** these tweaks write to `PosterBoard` and `Phone` containers. if something goes wrong you may need to reset the affected caches. use at your own risk.
 
@@ -15,8 +15,8 @@ femboycustomise is a GPLv3 fork of [Erosion](https://github.com/jailbreakdotpart
 | `.tendies` wallpapers | ✅ import, preview, select, apply |
 | `.passthm` dialer themes | ✅ import, preview, apply, reset |
 | CAPlayground `.ca` import | ✅ preserved CA layers, wrapped into `.tendies` |
-| static editor | ✅ photo → PNG → valid `.tendies` |
-| PNG particle editor | ✅ sprite + direction/speed/size/spread → live `CAEmitterLayer` |
+| photo editor | ✅ photo + caption, optionally with live particles → valid `.tendies` |
+| PNG particle editor | ✅ sprite + direction/speed/size/spread/count → animated CA layers |
 | passcode editor | ✅ photo/circles → 12 keys × 4 languages × white + mask |
 | accept screen | ✅ full-screen black/white ASCII overlay for long writes |
 | device compatibility picker | ✅ iPhone 11 → 17e, plus iPhone 18 notes |
@@ -79,10 +79,10 @@ the output uses Phone's real cache names (for example `en-2-A B C--white.png`), 
 ### CA studio
 
 - **import `.ca`**: export a project from [CAPlayground](https://caplayground.app), then import the `.ca` file. the original `Background.ca` / `Floating.ca` (or `Wallpaper.ca` for gyro) folders are copied into the matching `.tendies` template.
-- **photo**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`.
-- **particles**: pick a PNG sprite, choose **from top** / **down left** / **down right**, then tune speed, size, and spread. the editor previews with a real `CAEmitterLayer` and writes one into `Background.ca` inside the `.tendies`.
+- **photo**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`. turn on **particles**, pick a transparent PNG, choose a direction, and tune speed, size, spread and count to keep it moving above the photo.
+- **particles**: build a sprite-only moving wallpaper. choose **from top** / **down left** / **down right**, then tune the same controls. the preview and the exported `.tendies` share one planner, so they move the same way.
 
-the photo editor flattens the design into one PNG. animations and emitters from imported `.ca` projects are preserved only when you add the original `.ca` project to the library.
+photo + particles uses the ParameterizedCA template with the photo in `BACKGROUND` and one animated CALayer per particle in `FLOATING`, using `CAKeyframeAnimation` paths (the Tendies Maker mechanic). a flat photo without particles stays in the LayeredAnimation template.
 
 ---
 
@@ -106,7 +106,7 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 
 - `.tendies` is a zipped PosterBoard descriptor. this app uses CAPlayground's `tendies.zip` template (`LayeredAnimation`) and `gyro-tendies.zip` (`ParameterizedCA`).
 - descriptor IDs are re-randomised on import, same as Erosion.
-- particles are written as a `CAEmitterLayer` with one `CAEmitterCell`. the PNG is capped at 128 px and embedded in `Background.ca`.
+- particles are written as individual CALayers in `FLOATING`, each with `position.y`, `position.x`, rotation and opacity keyframes. the PNG is capped at 128 px and shared by all particle layers.
 - `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying keeps the dark (`white`) and light (`mask`) key sets separate instead of painting both with one image.
 - the app group is read dynamically from the signature. the fallback string only exists to show a useful warning.
 

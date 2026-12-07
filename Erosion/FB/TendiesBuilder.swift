@@ -37,7 +37,21 @@ enum TendiesBuilderError: LocalizedError {
 }
 
 enum TendiesBuilder {
-    static func buildStatic(image: UIImage, name: String) throws -> URL {
+    static func buildStatic(
+        image: UIImage,
+        name: String,
+        particleImage: UIImage? = nil,
+        particles: ParticleSettings? = nil
+    ) throws -> URL {
+        if let particleImage, let particles {
+            return try buildLiveWallpaper(
+                background: image,
+                name: name,
+                particleImage: particleImage,
+                settings: particles
+            )
+        }
+
         guard let png = image.pngData() else { throw TendiesBuilderError.emptyImage }
 
         let work = try makeWorkFolder()
@@ -63,32 +77,63 @@ enum TendiesBuilder {
         return try zipRoot(root, name: name)
     }
 
+    /// Particle-only wallpaper: a black ParameterizedCA canvas with the sprite
+    /// layers in Floating.
     static func buildParticle(image: UIImage, name: String, settings: ParticleSettings) throws -> URL {
-        guard let png = particlePNG(from: image) else { throw TendiesBuilderError.emptyImage }
+        try buildLiveWallpaper(
+            background: nil,
+            name: name,
+            particleImage: image,
+            settings: settings
+        )
+    }
+
+    /// Photo + particles, or particles alone. Uses the ParameterizedCA template
+    /// so PosterBoard renders BACKGROUND and FLOATING in one live CA document.
+    private static func buildLiveWallpaper(
+        background: UIImage?,
+        name: String,
+        particleImage: UIImage,
+        settings: ParticleSettings
+    ) throws -> URL {
+        let sprite = ParticlePlanner.prepare(particleImage)
+        guard let spritePNG = sprite.pngData() else {
+            throw TendiesBuilderError.emptyImage
+        }
 
         let work = try makeWorkFolder()
         let root = work.appendingPathComponent("payload", isDirectory: true)
-        let wallpaper = try extractTemplate(gyro: false, to: root)
+        let wallpaper = try extractTemplate(gyro: true, to: root)
 
-        guard let background = findCA(in: wallpaper, containing: "background"),
-              let floating = findCA(in: wallpaper, containing: "floating"),
-              let foreground = findCA(in: wallpaper, containing: "foreground") else {
+        guard let ca = findCA(in: wallpaper, containing: "wallpaper") else {
             throw TendiesBuilderError.brokenTemplate
         }
 
-        let genericIndex = try Data(contentsOf: background.appendingPathComponent("index.xml"))
-        let genericManifest = try Data(contentsOf: background.appendingPathComponent("assetManifest.caml"))
+        try replaceContents(of: ca, with: nil)
+        let assets = ca.appendingPathComponent("assets", isDirectory: true)
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
 
-        try replaceContents(of: background, with: nil)
-        try writeEmitterCA(
-            at: background,
-            png: png,
-            index: genericIndex,
-            manifest: genericManifest,
-            settings: settings
+        try liveManifest.write(
+            to: ca.appendingPathComponent("assetManifest.caml"),
+            atomically: true,
+            encoding: .utf8
         )
-        try writeEmptyCA(at: floating, index: genericIndex, manifest: genericManifest)
-        try writeEmptyCA(at: foreground, index: genericIndex, manifest: genericManifest)
+        try liveIndex.write(
+            to: ca.appendingPathComponent("index.xml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let main = liveMain(background: background, sprite: sprite, settings: settings)
+        try main.write(
+            to: ca.appendingPathComponent("main.caml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        if let background, let png = background.pngData() {
+            try png.write(to: assets.appendingPathComponent("background.png"), options: .atomic)
+        }
+        try spritePNG.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
 
         try updateWallpaperPlist(in: root, name: name)
         try writeLicense(in: root)
@@ -254,69 +299,195 @@ enum TendiesBuilder {
         try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
     }
 
-    private static func writeEmitterCA(
-        at ca: URL,
-        png: Data,
-        index: Data,
-        manifest: Data,
+    // MARK: - parameterized photo / particle document
+
+    private static let liveManifest = """
+    <?xml version="1.0" encoding="UTF-8"?>
+
+    <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+      <MicaAssetManifest>
+        <modules type="NSArray"/>
+      </MicaAssetManifest>
+    </caml>
+    """
+
+    private static let liveIndex = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+    \t<key>assetManifest</key>
+    \t<string>assetManifest.caml</string>
+    \t<key>documentHeight</key>
+    \t<real>844</real>
+    \t<key>documentResizesToView</key>
+    \t<false/>
+    \t<key>documentWidth</key>
+    \t<real>390</real>
+    \t<key>geometryFlipped</key>
+    \t<false/>
+    \t<key>loopEnd</key>
+    \t<real>+infinity</real>
+    \t<key>loopStart</key>
+    \t<real>0.0</real>
+    \t<key>loopingEnabled</key>
+    \t<true/>
+    \t<key>rootDocument</key>
+    \t<string>main.caml</string>
+    \t<key>scalesToFitInPlayer</key>
+    \t<true/>
+    </dict>
+    </plist>
+    """
+
+    private static func liveMain(
+        background: UIImage?,
+        sprite: UIImage,
         settings: ParticleSettings
-    ) throws {
-        try index.write(to: ca.appendingPathComponent("index.xml"), options: .atomic)
-        try manifest.write(to: ca.appendingPathComponent("assetManifest.caml"), options: .atomic)
+    ) -> String {
+        let docW = 390.0
+        let docH = 844.0
 
-        let assets = ca.appendingPathComponent("assets", isDirectory: true)
-        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
-        try png.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
+        var backgroundLayer = ""
+        if background != nil {
+            backgroundLayer = """
+                  <CALayer id="bg" name="BG" bounds="0 0 390 844" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+                    <contents>
+                      <CGImage src="assets/background.png"/>
+                    </contents>
+                  </CALayer>
 
-        let speed = settings.speed
-        let lifetime = max(4.0, 980.0 / max(speed, 20))
-        let spread = settings.spreadDegrees * .pi / 180
-        let longitude = settings.direction.camlLongitude
-        // Keep the on-screen particle count roughly constant: slow sprites live
-        // longer, so they need fewer births per second.
-        let birthRate = max(4.0, min(30.0, 14.0 * speed / 95.0))
-        let scale = settings.size
-        let gravity = -speed * 0.10
+            """
+        }
 
-        let main = """
+        let plans = ParticlePlanner.plans(sprite: sprite, settings: settings)
+        var particleLayers = ""
+        for (index, plan) in plans.enumerated() {
+            particleLayers += particleLayerXML(plan, index: index, docHeight: docH)
+        }
+
+        return """
         <?xml version="1.0" encoding="UTF-8"?>
         <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" geometryFlipped="0" name="femboycustomise particles" position="195 422" speed="1">
+          <CALayer id="__capRootLayer__" name="Root Layer" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" opacity="1" transform="rotate(0deg)" backgroundColor="0 0 0 1" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+            <style>
+              <wallpaperBackgroundAssetNames type="NSArray"/>
+              <wallpaperFloatingAssetNames type="NSArray"/>
+              <wallpaperParallaxGroups type="NSArray"/>
+              <wallpaperPropertyGroups type="NSArray"/>
+            </style>
             <sublayers>
-              <CAEmitterLayer id="emitter" name="particles" bounds="0 0 390 844" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" emitterPosition="195 860" emitterSize="520 26" emitterShape="rectangle" emitterMode="volume" renderMode="unordered" birthRate="1">
-                <emitterCells>
-                  <CAEmitterCell id="cell-0" name="particle" enabled="1" color="1 1 1" contentsScale="1" birthRate="\(num(birthRate))" lifetime="\(num(lifetime))" lifetimeRange="\(num(lifetime * 0.35))" velocity="\(num(speed))" velocityRange="\(num(speed * 0.16))" emissionRange="\(num(spread))" emissionLongitude="\(num(longitude))" emissionLatitude="0" scale="\(num(scale))" scaleRange="\(num(scale * 0.22))" scaleSpeed="-0.01" alphaRange="0.25" alphaSpeed="\(num(-1.0 / lifetime))" spin="0" spinRange="0.8" xAcceleration="0" yAcceleration="\(num(gravity))">
-                    <contents><CGImage src="assets/particle.png"/></contents>
-                  </CAEmitterCell>
-                </emitterCells>
-              </CAEmitterLayer>
+              <CALayer id="background" name="BACKGROUND" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+                <sublayers>
+        \(backgroundLayer)        </sublayers>
+              </CALayer>
+              <CALayer id="floating" name="FLOATING" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+                <sublayers>
+        \(particleLayers)        </sublayers>
+              </CALayer>
             </sublayers>
           </CALayer>
         </caml>
         """
-        try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
     }
 
-    /// The template expects a small square-ish particle. Keep the .tendies light
-    /// and the scale slider predictable by capping the longest side at 128 pt.
-    private static func particlePNG(from image: UIImage) -> Data? {
-        let maxSide: CGFloat = 128
-        let source = image.size.width > 0 && image.size.height > 0
-            ? image.size
-            : CGSize(width: maxSide, height: maxSide)
-        let factor = min(1, maxSide / max(source.width, source.height))
-        let size = CGSize(
-            width: max(1, floor(source.width * factor)),
-            height: max(1, floor(source.height * factor))
+    private static func particleLayerXML(
+        _ plan: ParticlePlan,
+        index: Int,
+        docHeight: Double
+    ) -> String {
+        // The planner runs in UIKit coordinates (y down). CAML uses y up.
+        let startY = docHeight - Double(plan.start.y)
+        let endY = docHeight - Double(plan.end.y)
+        let width = Double(plan.size.width)
+        let height = Double(plan.size.height)
+
+        var animations = animationXML(
+            keyPath: "position.y",
+            values: [startY, endY],
+            keyTimes: nil,
+            plan: plan
         )
 
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        format.opaque = false
-        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
+        let dx = plan.end.x - plan.start.x
+        if abs(dx) > 0.5 || plan.sway > 0 {
+            let values: [Double]
+            if plan.sway > 0 {
+                values = [
+                    Double(plan.start.x),
+                    Double(plan.start.x + dx * 0.33 + plan.sway),
+                    Double(plan.start.x + dx * 0.66 - plan.sway),
+                    Double(plan.end.x)
+                ]
+            } else {
+                values = [Double(plan.start.x), Double(plan.end.x)]
+            }
+            animations += animationXML(
+                keyPath: "position.x",
+                values: values,
+                keyTimes: plan.sway > 0 ? [0, 0.33, 0.66, 1] : nil,
+                plan: plan
+            )
         }
-        return rendered.pngData()
+
+        if abs(plan.spin) > 0.01 {
+            animations += animationXML(
+                keyPath: "transform.rotation.z",
+                values: [0, -plan.spin],
+                keyTimes: nil,
+                plan: plan
+            )
+        }
+
+        animations += animationXML(
+            keyPath: "opacity",
+            values: [0, plan.opacity, plan.opacity, 0],
+            keyTimes: [0, 0.07, 0.93, 1],
+            plan: plan
+        )
+
+        return """
+              <CALayer id="p\(index)" name="particle \(index)" bounds="0 0 \(num(width)) \(num(height))" position="\(num(Double(plan.start.x))) \(num(startY))" geometryFlipped="0" masksToBounds="0" opacity="\(num(plan.opacity))" transform.rotation.z="0" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+                <contents>
+                  <CGImage src="assets/particle.png"/>
+                </contents>
+                <animations>
+        \(animations)        </animations>
+              </CALayer>
+
+        """
+    }
+
+    private static func animationXML(
+        keyPath: String,
+        values: [Double],
+        keyTimes: [Double]?,
+        plan: ParticlePlan
+    ) -> String {
+        let valueXML = values
+            .map { "          <real value=\"\(num($0))\"/>" }
+            .joined(separator: "\n")
+
+        var keyTimesXML = ""
+        if let keyTimes, keyTimes.count == values.count {
+            let items = keyTimes
+                .map { "          <real value=\"\(num($0))\"/>" }
+                .joined(separator: "\n")
+            keyTimesXML = """
+                    <keyTimes>
+            \(items)
+                    </keyTimes>
+            """
+        }
+
+        return """
+                <animation key="animation-\(keyPath)" type="CAKeyframeAnimation" keyPath="\(keyPath)" autoreverses="0" beginTime="1e-100" timeOffset="\(num(plan.delay))" duration="\(num(plan.duration))" removedOnCompletion="0" repeatCount="inf" repeatDuration="inf" fillMode="both" calculationMode="linear" timingFunction="linear">
+                  <values>
+        \(valueXML)
+                  </values>
+        \(keyTimesXML)        </animation>
+
+        """
     }
 
     private static func num(_ value: Double) -> String {

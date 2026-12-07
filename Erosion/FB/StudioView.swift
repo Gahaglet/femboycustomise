@@ -42,7 +42,7 @@ struct StudioView: View {
                         NavigationLink(destination: StaticEditorView()) {
                             studioAction(
                                 title: "photo",
-                                subtitle: "static wallpaper",
+                                subtitle: "photo + particles",
                                 symbol: "paintbrush.pointed.fill"
                             )
                         }
@@ -51,7 +51,7 @@ struct StudioView: View {
                         NavigationLink(destination: ParticleStudioView()) {
                             studioAction(
                                 title: "particles",
-                                subtitle: "png emitter",
+                                subtitle: "animated layers",
                                 symbol: "sparkles"
                             )
                         }
@@ -84,7 +84,7 @@ struct StudioView: View {
                         }
                     }
 
-                    Text("imported .ca projects keep their original CoreAnimation layers when applied. photo flattens a design; particles writes a real CAEmitterLayer into the tendies template.")
+                    Text("imported .ca projects keep their original CoreAnimation layers when applied. photo flattens a design and can add live particles on top; particles builds a sprite-only moving wallpaper.")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(FBTheme.muted)
                         .multilineTextAlignment(.center)
@@ -562,6 +562,8 @@ struct StaticWallpaperCanvas: View {
     var offsetY: CGFloat
     var width: CGFloat
     var height: CGFloat
+    var particleImage: UIImage? = nil
+    var particleSettings = ParticleSettings()
 
     var body: some View {
         ZStack {
@@ -603,6 +605,11 @@ struct StaticWallpaperCanvas: View {
                 .padding(.horizontal, width * 0.08)
                 .padding(.bottom, height * 0.06)
             }
+
+            if let particleImage {
+                ParticleLayerPreview(image: particleImage, settings: particleSettings)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: width, height: height)
         .clipped()
@@ -619,6 +626,11 @@ struct StaticEditorView: View {
     @State private var offsetY: CGFloat = 0
     @State private var isSaving = false
 
+    @State private var particlesOn = false
+    @State private var particleItem: PhotosPickerItem?
+    @State private var particleImage: UIImage?
+    @State private var particleSettings = ParticleSettings()
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -631,7 +643,9 @@ struct StaticEditorView: View {
                         offsetX: offsetX,
                         offsetY: offsetY,
                         width: geo.size.width,
-                        height: geo.size.height
+                        height: geo.size.height,
+                        particleImage: particlesOn ? particleImage : nil,
+                        particleSettings: particleSettings
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay {
@@ -698,6 +712,46 @@ struct StaticEditorView: View {
                 }
                 .fbCard()
 
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        FBLabel(title: "particles", symbol: "sparkles")
+                        Spacer()
+                        Toggle("", isOn: $particlesOn)
+                            .labelsHidden()
+                            .tint(FBTheme.accent)
+                    }
+
+                    if particlesOn {
+                        PhotosPicker(selection: $particleItem, matching: .images) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles")
+                                Text(particleImage == nil ? "pick a particle png" : "change particle")
+                            }
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(FBTheme.bgLift, in: Capsule())
+                            .foregroundStyle(FBTheme.cream)
+                            .overlay {
+                                Capsule().strokeBorder(FBTheme.accent.opacity(0.25), lineWidth: 1)
+                            }
+                        }
+
+                        ParticleDirectionPicker(direction: $particleSettings.direction)
+
+                        ParticleSliderRow(title: "speed", value: $particleSettings.speed, range: 40...220, suffix: "pt/s")
+                        ParticleSliderRow(title: "size", value: $particleSettings.size, range: 0.15...1.1, suffix: "x", decimals: 2)
+                        ParticleSliderRow(title: "spread", value: $particleSettings.spreadDegrees, range: 0...120, suffix: "°")
+                        ParticleSliderRow(title: "count", value: $particleSettings.count, range: 8...80, suffix: "")
+
+                        Text("particles are written into the FLOATING layer, so they move above the photo and its caption. use a transparent png for clean edges.")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundStyle(FBTheme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .fbCard()
+
                 Button {
                     save()
                 } label: {
@@ -711,7 +765,7 @@ struct StaticEditorView: View {
                 .foregroundStyle(FBTheme.bg)
                 .disabled(isSaving)
 
-                Text("the editor flattens your design into one PNG and wraps it in a valid .tendies. animations and emitters from imported .ca projects are preserved in the studio, not here.")
+                Text("the editor flattens the photo and caption into one PNG, then writes your particle sprites as animated layers into the FLOATING layer. the result is a live .tendies, not a baked video.")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(FBTheme.muted)
                     .multilineTextAlignment(.center)
@@ -731,6 +785,19 @@ struct StaticEditorView: View {
                         zoom = 1.0
                         offsetX = 0
                         offsetY = 0
+                    }
+                }
+            }
+        }
+        .onChange(of: particleItem) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self),
+                   let loaded = UIImage(data: data) {
+                    let prepared = ParticlePlanner.prepare(loaded)
+                    await MainActor.run {
+                        particleImage = prepared
+                        particlesOn = true
                     }
                 }
             }
@@ -758,12 +825,23 @@ struct StaticEditorView: View {
             Alertinator.shared.alert(title: "pick a photo first", body: "the editor needs an image to build a wallpaper.")
             return
         }
+        if particlesOn && particleImage == nil {
+            Alertinator.shared.alert(
+                title: "pick a particle png",
+                body: "particles are switched on, but there is no sprite yet. choose a transparent png or turn particles off."
+            )
+            return
+        }
+
         isSaving = true
-        FBHUD.shared.begin("rendering wallpaper", lines: [
-            "flattening preview at 3x",
-            "wrapping static background",
-            "validating .tendies archive"
-        ])
+        var lines = ["flattening preview at 3x"]
+        if particlesOn {
+            lines.append("plotting \(Int(particleSettings.count.rounded())) particle layers")
+        } else {
+            lines.append("wrapping static background")
+        }
+        lines.append("validating .tendies archive")
+        FBHUD.shared.begin("rendering wallpaper", lines: lines)
 
         let canvas = StaticWallpaperCanvas(
             image: image,
@@ -789,7 +867,12 @@ struct StaticEditorView: View {
             }
             do {
                 let name = caption.isEmpty ? "femboycustomise edit" : caption
-                let url = try TendiesBuilder.buildStatic(image: rendered, name: name)
+                let url = try TendiesBuilder.buildStatic(
+                    image: rendered,
+                    name: name,
+                    particleImage: particlesOn ? particleImage : nil,
+                    particles: particlesOn ? particleSettings : nil
+                )
                 guard let object = pbHandler.makeObjectFromTendies(at: url) else {
                     let message = "the .tendies was built but PosterBoard could not read it."
                     FBHUD.shared.fail(message) {
@@ -800,7 +883,7 @@ struct StaticEditorView: View {
                 PosterBoardService.shared.addObject(object)
                 Haptic.shared.play(.soft)
                 FBHUD.shared.complete(lines: [
-                    "[ok] static wallpaper rendered",
+                    particlesOn ? "[ok] photo + particles rendered" : "[ok] static wallpaper rendered",
                     "[ok] available in the wallpapers tab"
                 ], acceptLabel: "nice") {
                     Alertinator.shared.alert(

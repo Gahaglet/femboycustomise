@@ -2,56 +2,14 @@
 //  ParticleStudioView.swift
 //  femboycustomise
 //
-//  PNG particles for .tendies. The editor writes a single CAEmitterLayer into
-//  the layered template, so PosterBoard keeps the snowfall live.
+//  PNG particles for .tendies. The editor writes one animated CALayer per
+//  particle into the FLOATING layer, matching the Tendies Maker mechanics:
+//  y/x keyframes, sway, rotation and a fade at both ends of the loop.
 //
 
 import PhotosUI
 import SwiftUI
 import UIKit
-
-enum ParticleDirection: String, CaseIterable, Identifiable {
-    case top
-    case diagonalLeft
-    case diagonalRight
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .top: return "from top"
-        case .diagonalLeft: return "down left"
-        case .diagonalRight: return "down right"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .top: return "arrow.down"
-        case .diagonalLeft: return "arrow.down.left"
-        case .diagonalRight: return "arrow.down.right"
-        }
-    }
-
-    /// CAML documents use a y-up coordinate system. -pi/2 points down.
-    var camlLongitude: Double {
-        switch self {
-        case .top: return -.pi / 2
-        case .diagonalLeft: return -.pi * 3 / 4
-        case .diagonalRight: return -.pi / 4
-        }
-    }
-
-    /// UIKit layers are y-down, so the live preview flips the sign.
-    var previewLongitude: Double { -camlLongitude }
-}
-
-struct ParticleSettings {
-    var direction: ParticleDirection = .top
-    var speed: Double = 95
-    var size: Double = 0.45
-    var spreadDegrees: Double = 18
-}
 
 struct ParticleStudioView: View {
     @State private var pickedItem: PhotosPickerItem?
@@ -67,23 +25,26 @@ struct ParticleStudioView: View {
             VStack(spacing: 16) {
                 intro
 
-                ParticlePreview(image: previewImage, settings: settings)
-                    .frame(height: 380)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .strokeBorder(FBTheme.accent.opacity(0.18), lineWidth: 1)
-                    }
-                    .overlay(alignment: .topLeading) {
-                        Text("live ca preview")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(.black.opacity(0.45), in: Capsule())
-                            .padding(12)
-                    }
+                ZStack {
+                    Color.black
+                    ParticleLayerPreview(image: previewImage, settings: settings)
+                }
+                .frame(height: 380)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(FBTheme.accent.opacity(0.18), lineWidth: 1)
+                }
+                .overlay(alignment: .topLeading) {
+                    Text("live ca preview")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .padding(12)
+                }
 
                 PhotosPicker(selection: $pickedItem, matching: .images) {
                     HStack(spacing: 8) {
@@ -103,35 +64,14 @@ struct ParticleStudioView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     FBLabel(title: "direction", symbol: "arrow.down.forward")
 
-                    HStack(spacing: 9) {
-                        ForEach(ParticleDirection.allCases) { direction in
-                            Button {
-                                settings.direction = direction
-                                Haptic.shared.play(.light)
-                            } label: {
-                                VStack(spacing: 6) {
-                                    Image(systemName: direction.symbol)
-                                        .font(.system(size: 17, weight: .black))
-                                    Text(direction.title)
-                                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(
-                                    settings.direction == direction ? FBTheme.accent : FBTheme.bgLift,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                )
-                                .foregroundStyle(settings.direction == direction ? FBTheme.bg : FBTheme.muted)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    ParticleDirectionPicker(direction: $settings.direction)
 
-                    particleSlider("speed", value: $settings.speed, range: 40...220, suffix: "pt/s")
-                    particleSlider("size", value: $settings.size, range: 0.15...1.1, suffix: "x")
-                    particleSlider("spread", value: $settings.spreadDegrees, range: 0...120, suffix: "°")
+                    ParticleSliderRow(title: "speed", value: $settings.speed, range: 40...220, suffix: "pt/s")
+                    ParticleSliderRow(title: "size", value: $settings.size, range: 0.15...1.1, suffix: "x", decimals: 2)
+                    ParticleSliderRow(title: "spread", value: $settings.spreadDegrees, range: 0...120, suffix: "°")
+                    ParticleSliderRow(title: "count", value: $settings.count, range: 8...80, suffix: "")
 
-                    Text("spread widens the cone. 0° is a tight stream; 120° is a loose drift. transparent PNGs look best.")
+                    Text("spread widens the cone. 0° is a tight stream; 120° is a loose drift. count is how many sprites share the screen. transparent PNGs look best.")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(FBTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -153,7 +93,7 @@ struct ParticleStudioView: View {
                     build()
                 } label: {
                     ButtonLabel(
-                        isSaving ? "building emitter..." : "build particle .tendies",
+                        isSaving ? "building particles..." : "build particle .tendies",
                         symbol: isSaving ? "showMeProgressPlease" : "sparkles"
                     )
                     .font(.system(size: 15, weight: .black, design: .rounded))
@@ -165,7 +105,7 @@ struct ParticleStudioView: View {
                 .foregroundStyle(FBTheme.bg)
                 .disabled(isSaving)
 
-                Text("the png is capped at 128 px and embedded in Background.ca. the emitter is a real CAEmitterLayer, not a baked animation, so it keeps moving on the lock screen.")
+                Text("the png is capped at 128 px. the build writes one animated CALayer per particle into the FLOATING layer with keyframe paths, so the lock screen keeps moving without an emitter.")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(FBTheme.muted)
                     .multilineTextAlignment(.center)
@@ -180,7 +120,7 @@ struct ParticleStudioView: View {
             Task {
                 if let data = try? await newItem.loadTransferable(type: Data.self),
                    let loaded = UIImage(data: data) {
-                    let prepared = ParticleSample.downscale(loaded)
+                    let prepared = ParticlePlanner.prepare(loaded)
                     await MainActor.run {
                         image = prepared
                     }
@@ -194,7 +134,7 @@ struct ParticleStudioView: View {
             Text("png particles")
                 .font(.system(size: 26, weight: .black, design: .rounded))
                 .foregroundStyle(FBTheme.cream)
-            Text("drop a sprite, pick a direction, and tune the cone. the .tendies keeps the emitter live.")
+            Text("drop a sprite, pick a direction, and tune the cone. the .tendies keeps the particle layers live.")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(FBTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -202,41 +142,20 @@ struct ParticleStudioView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func particleSlider(
-        _ title: String,
-        value: Binding<Double>,
-        range: ClosedRange<Double>,
-        suffix: String
-    ) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(FBTheme.accentSoft)
-                Spacer()
-                Text(String(format: "%.\(range.upperBound < 2 ? 2 : 0)f %@", value.wrappedValue, suffix))
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(FBTheme.muted)
-            }
-            Slider(value: value, in: range)
-                .tint(FBTheme.accent)
-        }
-    }
-
     private func build() {
         guard let image else {
             Alertinator.shared.alert(
                 title: "pick a particle first",
-                body: "choose a png with transparency (a star, a dot, a heart) and the editor will embed it in the emitter."
+                body: "choose a png with transparency (a star, a dot, a heart) and the editor will embed it in the moving wallpaper."
             )
             return
         }
 
         isSaving = true
         FBHUD.shared.begin("building particle wallpaper", lines: [
-            "opening layered tendies template",
+            "opening parameterized tendies template",
             "embedding 128 px particle asset",
-            "writing CAEmitterLayer cell"
+            "plotting \(Int(settings.count.rounded())) animated layers"
         ])
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -273,73 +192,213 @@ struct ParticleStudioView: View {
     }
 }
 
+// MARK: - reusable controls
+
+struct ParticleDirectionPicker: View {
+    @Binding var direction: ParticleDirection
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ForEach(ParticleDirection.allCases) { option in
+                Button {
+                    direction = option
+                    Haptic.shared.play(.light)
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: option.symbol)
+                            .font(.system(size: 17, weight: .black))
+                        Text(option.title)
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(
+                        direction == option ? FBTheme.accent : FBTheme.bgLift,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+                    .foregroundStyle(direction == option ? FBTheme.bg : FBTheme.muted)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct ParticleSliderRow: View {
+    var title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var suffix: String = ""
+    var decimals: Int = 0
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(FBTheme.accentSoft)
+                Spacer()
+                Text(valueText)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(FBTheme.muted)
+            }
+            Slider(value: $value, in: range)
+                .tint(FBTheme.accent)
+        }
+    }
+
+    private var valueText: String {
+        let number = String(format: "%.\(decimals)f", value)
+        return suffix.isEmpty ? number : "\(number) \(suffix)"
+    }
+}
+
 // MARK: - live preview
 
-private struct ParticlePreview: UIViewRepresentable {
+struct ParticleLayerPreview: UIViewRepresentable {
     var image: UIImage
     var settings: ParticleSettings
 
-    func makeUIView(context: Context) -> ParticleEmitterView {
-        let view = ParticleEmitterView()
+    func makeUIView(context: Context) -> ParticlePreviewView {
+        let view = ParticlePreviewView()
         view.update(image: image, settings: settings)
         return view
     }
 
-    func updateUIView(_ uiView: ParticleEmitterView, context: Context) {
+    func updateUIView(_ uiView: ParticlePreviewView, context: Context) {
         uiView.update(image: image, settings: settings)
     }
 }
 
-private final class ParticleEmitterView: UIView {
-    private let emitter = CAEmitterLayer()
+final class ParticlePreviewView: UIView {
+    private var sprite: UIImage?
+    private var settings = ParticleSettings()
+    private var lastSignature = ""
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = .black
+        backgroundColor = .clear
+        isOpaque = false
         isUserInteractionEnabled = false
-        emitter.emitterShape = .rectangle
-        emitter.emitterMode = .volume
-        emitter.renderMode = .unordered
-        emitter.birthRate = 1
-        layer.addSublayer(emitter)
+        clipsToBounds = true
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        emitter.frame = bounds
-        emitter.emitterPosition = CGPoint(x: bounds.midX, y: 0)
-        emitter.emitterSize = CGSize(width: max(bounds.width * 1.4, 320), height: 26)
+    func update(image: UIImage, settings: ParticleSettings) {
+        sprite = image
+        self.settings = settings
+        rebuildIfNeeded()
     }
 
-    func update(image: UIImage, settings: ParticleSettings) {
-        let cell = CAEmitterCell()
-        cell.contents = image.cgImage
-        cell.contentsScale = 1
-        cell.birthRate = Float(max(4.0, min(30.0, 14.0 * settings.speed / 95.0)))
-        cell.lifetime = Float(max(4.0, 980.0 / max(settings.speed, 20)))
-        cell.lifetimeRange = cell.lifetime * 0.35
-        cell.velocity = CGFloat(settings.speed)
-        cell.velocityRange = CGFloat(settings.speed * 0.16)
-        cell.emissionLongitude = CGFloat(settings.direction.previewLongitude)
-        cell.emissionRange = CGFloat(settings.spreadDegrees * .pi / 180)
-        cell.scale = CGFloat(settings.size)
-        cell.scaleRange = CGFloat(settings.size * 0.22)
-        cell.scaleSpeed = -0.01
-        cell.alphaRange = 0.25
-        cell.alphaSpeed = -1.0 / cell.lifetime
-        cell.spinRange = 0.8
-        cell.yAcceleration = CGFloat(settings.speed * 0.10)
-        emitter.emitterCells = [cell]
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        rebuildIfNeeded()
+    }
+
+    private func rebuildIfNeeded() {
+        guard bounds.width > 1, bounds.height > 1, let sprite else { return }
+
+        let signature = [
+            "\(ObjectIdentifier(sprite))",
+            "\(Int(bounds.width.rounded()))x\(Int(bounds.height.rounded()))",
+            settings.direction.rawValue,
+            "\(settings.speed)",
+            "\(settings.size)",
+            "\(settings.spreadDegrees)",
+            "\(settings.count)"
+        ].joined(separator: "|")
+        guard signature != lastSignature else { return }
+        lastSignature = signature
+
+        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
+
+        let prepared = ParticlePlanner.prepare(sprite)
+        guard let contents = prepared.cgImage else { return }
+        let plans = ParticlePlanner.plans(
+            sprite: prepared,
+            settings: settings,
+            canvas: bounds.size
+        )
+
+        for (index, plan) in plans.enumerated() {
+            let particle = CALayer()
+            particle.name = "particle \(index)"
+            particle.contents = contents
+            particle.contentsScale = 1
+            particle.contentsGravity = .resize
+            particle.bounds = CGRect(origin: .zero, size: plan.size)
+            particle.position = plan.start
+            particle.opacity = Float(plan.opacity)
+            addAnimations(to: particle, plan: plan)
+            layer.addSublayer(particle)
+        }
+    }
+
+    private func addAnimations(to particle: CALayer, plan: ParticlePlan) {
+        let fall = CAKeyframeAnimation(keyPath: "position.y")
+        fall.values = [
+            NSNumber(value: Double(plan.start.y)),
+            NSNumber(value: Double(plan.end.y))
+        ]
+        configure(fall, plan: plan)
+        particle.add(fall, forKey: "fall")
+
+        let dx = plan.end.x - plan.start.x
+        if abs(dx) > 0.5 || plan.sway > 0 {
+            let drift = CAKeyframeAnimation(keyPath: "position.x")
+            if plan.sway > 0 {
+                drift.values = [
+                    NSNumber(value: Double(plan.start.x)),
+                    NSNumber(value: Double(plan.start.x + dx * 0.33 + plan.sway)),
+                    NSNumber(value: Double(plan.start.x + dx * 0.66 - plan.sway)),
+                    NSNumber(value: Double(plan.end.x))
+                ]
+                drift.keyTimes = [0, 0.33, 0.66, 1]
+            } else {
+                drift.values = [
+                    NSNumber(value: Double(plan.start.x)),
+                    NSNumber(value: Double(plan.end.x))
+                ]
+            }
+            configure(drift, plan: plan)
+            particle.add(drift, forKey: "drift")
+        }
+
+        if abs(plan.spin) > 0.01 {
+            let turn = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+            turn.values = [NSNumber(value: 0), NSNumber(value: plan.spin)]
+            configure(turn, plan: plan)
+            particle.add(turn, forKey: "turn")
+        }
+
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [
+            NSNumber(value: 0),
+            NSNumber(value: plan.opacity),
+            NSNumber(value: plan.opacity),
+            NSNumber(value: 0)
+        ]
+        fade.keyTimes = [0, 0.07, 0.93, 1]
+        configure(fade, plan: plan)
+        particle.add(fade, forKey: "fade")
+    }
+
+    private func configure(_ animation: CAKeyframeAnimation, plan: ParticlePlan) {
+        animation.duration = plan.duration
+        animation.timeOffset = plan.delay
+        animation.repeatCount = .infinity
+        animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        animation.isRemovedOnCompletion = false
+        animation.fillMode = .both
     }
 }
 
-// MARK: - sample + asset prep
+// MARK: - sample sprite
 
-private enum ParticleSample {
+enum ParticleSample {
     static let image: UIImage = {
         let size = CGSize(width: 48, height: 48)
         let format = UIGraphicsImageRendererFormat.default()
@@ -360,24 +419,4 @@ private enum ParticleSample {
             )
         }
     }()
-
-    static func downscale(_ image: UIImage) -> UIImage {
-        let maxSide: CGFloat = 128
-        let source = image.size
-        guard source.width > 0, source.height > 0 else { return image }
-        let factor = min(1, maxSide / max(source.width, source.height))
-
-        let size = CGSize(
-            width: max(1, floor(source.width * factor)),
-            height: max(1, floor(source.height * factor))
-        )
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        format.opaque = false
-        // Redraw even when the sprite is already small: CAEmitterCell reads
-        // cgImage directly, so EXIF orientation has to be baked out here.
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
 }
