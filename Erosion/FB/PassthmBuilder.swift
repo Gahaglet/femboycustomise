@@ -35,6 +35,24 @@ enum PassthmBuilder {
         "0": "+"
     ]
 
+    /// Phone looks these exact stems up in TelephonyUI-10. The letters are part
+    /// of the file name, not just the artwork, so a plain `en-2---white.png`
+    /// would theme 1, * and # but leave every lettered key stock.
+    private static let keyFragments: [String: String] = [
+        "1": "-1-",
+        "2": "-2-A B C",
+        "3": "-3-D E F",
+        "4": "-4-G H I",
+        "5": "-5-J K L",
+        "6": "-6-M N O",
+        "7": "-7-P Q R S",
+        "8": "-8-T U V",
+        "9": "-9-W X Y Z",
+        "0": "-0-+",
+        "*": "-*-",
+        "#": "-#-"
+    ]
+
     static func build(
         image: UIImage?,
         name: String,
@@ -58,8 +76,9 @@ enum PassthmBuilder {
                     throw PassthmBuilderError.renderFailed(key)
                 }
                 for language in languages {
+                    guard let fragment = keyFragments[key] else { continue }
                     let file = telephony.appendingPathComponent(
-                        "\(language)-\(key)---\(appearance.fileSuffix).png"
+                        "\(language)\(fragment)--\(appearance.fileSuffix).png"
                     )
                     try data.write(to: file, options: .atomic)
                 }

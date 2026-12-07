@@ -195,7 +195,7 @@ struct WallpaperLibraryView: View {
             .buttonStyle(.plain)
             .padding(.vertical, 14)
             .background(selected.isEmpty ? AnyShapeStyle(FBTheme.card) : AnyShapeStyle(FBTheme.gradient), in: Capsule())
-            .foregroundStyle(selected.isEmpty ? FBTheme.muted : .white)
+            .foregroundStyle(selected.isEmpty ? FBTheme.muted : FBTheme.bg)
             .disabled(selected.isEmpty || isWorking)
         }
         .padding(.horizontal, 16)
