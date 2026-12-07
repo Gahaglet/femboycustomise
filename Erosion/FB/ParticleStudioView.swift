@@ -366,7 +366,6 @@ private enum ParticleSample {
         let source = image.size
         guard source.width > 0, source.height > 0 else { return image }
         let factor = min(1, maxSide / max(source.width, source.height))
-        guard factor < 1 else { return image }
 
         let size = CGSize(
             width: max(1, floor(source.width * factor)),
@@ -375,6 +374,8 @@ private enum ParticleSample {
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
         format.opaque = false
+        // Redraw even when the sprite is already small: CAEmitterCell reads
+        // cgImage directly, so EXIF orientation has to be baked out here.
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
