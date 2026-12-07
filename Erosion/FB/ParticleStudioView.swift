@@ -322,17 +322,17 @@ private final class ParticleEmitterView: UIView {
         cell.birthRate = 14
         cell.lifetime = Float(max(4.0, 980.0 / max(settings.speed, 20)))
         cell.lifetimeRange = cell.lifetime * 0.35
-        cell.velocity = Float(settings.speed)
-        cell.velocityRange = Float(settings.speed * 0.16)
-        cell.emissionLongitude = Float(settings.direction.previewLongitude)
-        cell.emissionRange = Float(settings.spreadDegrees * .pi / 180)
-        cell.scale = Float(settings.size)
-        cell.scaleRange = Float(settings.size * 0.22)
+        cell.velocity = CGFloat(settings.speed)
+        cell.velocityRange = CGFloat(settings.speed * 0.16)
+        cell.emissionLongitude = CGFloat(settings.direction.previewLongitude)
+        cell.emissionRange = CGFloat(settings.spreadDegrees * .pi / 180)
+        cell.scale = CGFloat(settings.size)
+        cell.scaleRange = CGFloat(settings.size * 0.22)
         cell.scaleSpeed = -0.01
         cell.alphaRange = 0.25
         cell.alphaSpeed = -0.06
         cell.spinRange = 0.8
-        cell.yAcceleration = Float(settings.speed * 0.10)
+        cell.yAcceleration = CGFloat(settings.speed * 0.10)
         emitter.emitterCells = [cell]
     }
 }
