@@ -272,7 +272,9 @@ enum TendiesBuilder {
         let lifetime = max(4.0, 980.0 / max(speed, 20))
         let spread = settings.spreadDegrees * .pi / 180
         let longitude = settings.direction.camlLongitude
-        let birthRate = 14.0
+        // Keep the on-screen particle count roughly constant: slow sprites live
+        // longer, so they need fewer births per second.
+        let birthRate = max(4.0, min(30.0, 14.0 * speed / 95.0))
         let scale = settings.size
         let gravity = -speed * 0.10
 
@@ -283,7 +285,7 @@ enum TendiesBuilder {
             <sublayers>
               <CAEmitterLayer id="emitter" name="particles" bounds="0 0 390 844" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" emitterPosition="195 860" emitterSize="520 26" emitterShape="rectangle" emitterMode="volume" renderMode="unordered" birthRate="1">
                 <emitterCells>
-                  <CAEmitterCell id="cell-0" name="particle" enabled="1" contentsScale="1" birthRate="\(num(birthRate))" lifetime="\(num(lifetime))" lifetimeRange="\(num(lifetime * 0.35))" velocity="\(num(speed))" velocityRange="\(num(speed * 0.16))" emissionRange="\(num(spread))" emissionLongitude="\(num(longitude))" emissionLatitude="0" scale="\(num(scale))" scaleRange="\(num(scale * 0.22))" scaleSpeed="-0.01" alphaRange="0.25" alphaSpeed="-0.06" spin="0" spinRange="0.8" xAcceleration="0" yAcceleration="\(num(gravity))">
+                  <CAEmitterCell id="cell-0" name="particle" enabled="1" contentsScale="1" birthRate="\(num(birthRate))" lifetime="\(num(lifetime))" lifetimeRange="\(num(lifetime * 0.35))" velocity="\(num(speed))" velocityRange="\(num(speed * 0.16))" emissionRange="\(num(spread))" emissionLongitude="\(num(longitude))" emissionLatitude="0" scale="\(num(scale))" scaleRange="\(num(scale * 0.22))" scaleSpeed="-0.01" alphaRange="0.25" alphaSpeed="\(num(-1.0 / lifetime))" spin="0" spinRange="0.8" xAcceleration="0" yAcceleration="\(num(gravity))">
                     <contents><CGImage src="assets/particle.png"/></contents>
                   </CAEmitterCell>
                 </emitterCells>

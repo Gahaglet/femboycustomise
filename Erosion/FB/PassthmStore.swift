@@ -15,7 +15,11 @@ struct PassthmTheme: Identifiable {
     let id: UUID
     var name: String
     var url: URL
+    /// One image per key, picked for the current light/dark appearance. Used by
+    /// the preview and as the fallback when a theme only ships one appearance.
     var images: [String: Data]
+    /// All appearances found in the archive: key → ("white" / "mask") → PNG.
+    var variants: [String: [String: Data]]
     var importedAt: Date
 
     var keyCount: Int { images.count }
@@ -109,14 +113,18 @@ final class PassthmStore: ObservableObject {
 
         let regCode = Self.regCode(in: cache)
         var wrote = 0
-        for (raw, data) in theme.images {
-            for fileName in Self.fileNames(for: raw, regCode: regCode) {
-                let target = URL(fileURLWithPath: cache).appendingPathComponent(fileName)
+        for (raw, fallback) in theme.images {
+            for file in Self.fileNames(for: raw, regCode: regCode) {
+                // A theme may ship separate dark (`white`) and light (`mask`)
+                // artwork. Keep them separate instead of painting both caches
+                // with whichever appearance happened to be selected.
+                let data = theme.variants[raw]?[file.appearance] ?? fallback
+                let target = URL(fileURLWithPath: cache).appendingPathComponent(file.name)
                 do {
                     try data.write(to: target, options: .atomic)
                     wrote += 1
                 } catch {
-                    lastError = "failed writing \(fileName): \(error.localizedDescription)"
+                    lastError = "failed writing \(file.name): \(error.localizedDescription)"
                 }
             }
         }
@@ -181,7 +189,7 @@ final class PassthmStore: ObservableObject {
         let desiredAppearance = UIScreen.main.traitCollection.userInterfaceStyle == .dark ? "white" : "mask"
         let files = (try? fm.contentsOfDirectory(at: telephonyFolder, includingPropertiesForKeys: nil)) ?? []
         var images: [String: Data] = [:]
-        var appearances: [String: String] = [:]
+        var variants: [String: [String: Data]] = [:]
 
         for file in files {
             let ext = file.pathExtension.lowercased()
@@ -205,10 +213,14 @@ final class PassthmStore: ObservableObject {
             }
 
             guard let data = try? Data(contentsOf: file) else { continue }
-            if appearances[key] == desiredAppearance { continue }
-            if appearances[key] == nil || appearance == desiredAppearance {
+            if variants[key]?[appearance] == nil {
+                variants[key, default: [:]][appearance] = data
+            }
+            if images[key] == nil {
                 images[key] = data
-                appearances[key] = appearance
+            }
+            if appearance == desiredAppearance {
+                images[key] = data
             }
         }
 
@@ -224,6 +236,7 @@ final class PassthmStore: ObservableObject {
             name: url.deletingPathExtension().lastPathComponent,
             url: url,
             images: images,
+            variants: variants,
             importedAt: date
         )
     }
@@ -267,14 +280,21 @@ final class PassthmStore: ObservableObject {
 
     private static func regCode(in cache: String) -> String {
         let files = (try? fm.contentsOfDirectory(atPath: cache)) ?? []
-        guard let first = files.first(where: { $0.contains("-") }),
-              let prefix = first.split(separator: "-").first else {
-            return "other"
+        if let first = files.first(where: { $0.contains("-") }),
+           let prefix = first.split(separator: "-").first {
+            return String(prefix)
         }
-        return String(prefix)
+
+        // After a reset the cache is empty. Guess from the device language
+        // instead of writing an `other-*` set that an English Phone ignores.
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        return ["en", "ru", "uk"].contains(language) ? language : "other"
     }
 
-    private static func fileNames(for key: String, regCode: String) -> [String] {
+    private static func fileNames(
+        for key: String,
+        regCode: String
+    ) -> [(name: String, appearance: String)] {
         let patterns: [String: String] = [
             "1": "-1-",
             "2": "-2-A B C",
@@ -290,14 +310,14 @@ final class PassthmStore: ObservableObject {
             "#": "-#-"
         ]
         guard let pattern = patterns[key] else { return [] }
-        let suffixes = [
-            "--mask.png",
-            "--white.png",
-            "-hi-mask.png",
-            "-hi-white.png",
-            "--white-bold.png",
-            "--mask-bold.png"
+        let suffixes: [(String, String)] = [
+            ("--mask.png", "mask"),
+            ("--white.png", "white"),
+            ("-hi-mask.png", "mask"),
+            ("-hi-white.png", "white"),
+            ("--white-bold.png", "white"),
+            ("--mask-bold.png", "mask")
         ]
-        return suffixes.map { "\(regCode)\(pattern)\($0)" }
+        return suffixes.map { ("\(regCode)\(pattern)\($0.0)", $0.1) }
     }
 }

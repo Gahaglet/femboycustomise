@@ -156,7 +156,7 @@ struct PassthmEditorView: View {
                 .foregroundStyle(FBTheme.bg)
                 .disabled(isWorking)
 
-                Text("writes 96 png files: 12 keys × 4 language slots × white + mask. the Phone app reads them from TelephonyUI-10 after you apply.")
+                Text("writes every key in 4 language slots, white + mask, with blank and lettered lookup names plus the _big marker. the Phone app reads them from TelephonyUI-10 after you apply.")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(FBTheme.muted)
                     .multilineTextAlignment(.center)

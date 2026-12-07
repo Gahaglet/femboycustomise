@@ -319,7 +319,7 @@ private final class ParticleEmitterView: UIView {
         let cell = CAEmitterCell()
         cell.contents = image.cgImage
         cell.contentsScale = 1
-        cell.birthRate = 14
+        cell.birthRate = Float(max(4.0, min(30.0, 14.0 * settings.speed / 95.0)))
         cell.lifetime = Float(max(4.0, 980.0 / max(settings.speed, 20)))
         cell.lifetimeRange = cell.lifetime * 0.35
         cell.velocity = CGFloat(settings.speed)
@@ -330,7 +330,7 @@ private final class ParticleEmitterView: UIView {
         cell.scaleRange = CGFloat(settings.size * 0.22)
         cell.scaleSpeed = -0.01
         cell.alphaRange = 0.25
-        cell.alphaSpeed = -0.06
+        cell.alphaSpeed = -1.0 / cell.lifetime
         cell.spinRange = 0.8
         cell.yAcceleration = CGFloat(settings.speed * 0.10)
         emitter.emitterCells = [cell]

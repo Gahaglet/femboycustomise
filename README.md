@@ -74,7 +74,7 @@ reset from the same tab if you want the stock keys back.
 - zoom and offset the photo in single-key mode.
 - **save + apply** writes `TelephonyUI-10` and updates the Phone cache in one go.
 
-the output is 96 PNGs: 12 keys × `en`/`other`/`ru`/`uk` × white + mask, using Phone's real cache names (for example `en-2-A B C--white.png`). the mask set is the light-mode version.
+the output uses Phone's real cache names (for example `en-2-A B C--white.png`), plus the letterless `en-2---white.png` lookup that older TelephonyUI builds use. every key is written for `en`/`other`/`ru`/`uk` in white + mask, and a `_big` marker selects the @3x set. the mask artwork is the light-mode version.
 
 ### CA studio
 
@@ -107,7 +107,7 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 - `.tendies` is a zipped PosterBoard descriptor. this app uses CAPlayground's `tendies.zip` template (`LayeredAnimation`) and `gyro-tendies.zip` (`ParameterizedCA`).
 - descriptor IDs are re-randomised on import, same as Erosion.
 - particles are written as a `CAEmitterLayer` with one `CAEmitterCell`. the PNG is capped at 128 px and embedded in `Background.ca`.
-- `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying picks the appearance that matches the current Phone style.
+- `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying keeps the dark (`white`) and light (`mask`) key sets separate instead of painting both with one image.
 - the app group is read dynamically from the signature. the fallback string only exists to show a useful warning.
 
 ---

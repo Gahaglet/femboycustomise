@@ -11,7 +11,12 @@
 //    TelephonyUI-10/en-0-+--white.png
 //
 //  The lettered keys must keep their letters in the file name. A plain
-//  `en-2---white.png` is ignored by Phone for 2–9.
+//  `en-2---white.png` is ignored by Phone for 2–9, so both stems are written:
+//
+//    TelephonyUI-10/en-2---white.png
+//    TelephonyUI-10/en-2-A B C--white.png
+//
+//  `_big` marks the @3x key set for TelephonyUI.
 //
 
 import Foundation
@@ -44,7 +49,7 @@ enum PassthmBuilder {
     /// Phone looks these exact stems up in TelephonyUI-10. The letters are part
     /// of the file name, not just the artwork, so a plain `en-2---white.png`
     /// would theme 1, * and # but leave every lettered key stock.
-    private static let keyFragments: [String: String] = [
+    private static let letteredFragments: [String: String] = [
         "1": "-1-",
         "2": "-2-A B C",
         "3": "-3-D E F",
@@ -58,6 +63,17 @@ enum PassthmBuilder {
         "*": "-*-",
         "#": "-#-"
     ]
+
+    /// Older TelephonyUI builds (and some launchers) look keys up without the
+    /// letter group. Write both so a theme made here keeps working after it is
+    /// shared, not just when this app applies it.
+    private static func fragments(for key: String) -> [String] {
+        let blank = "-\(key)-"
+        guard let lettered = letteredFragments[key], lettered != blank else {
+            return [blank]
+        }
+        return [blank, lettered]
+    }
 
     static func build(
         image: UIImage?,
@@ -82,14 +98,20 @@ enum PassthmBuilder {
                     throw PassthmBuilderError.renderFailed(key)
                 }
                 for language in languages {
-                    guard let fragment = keyFragments[key] else { continue }
-                    let file = telephony.appendingPathComponent(
-                        "\(language)\(fragment)--\(appearance.fileSuffix).png"
-                    )
-                    try data.write(to: file, options: .atomic)
+                    for fragment in fragments(for: key) {
+                        let file = telephony.appendingPathComponent(
+                            "\(language)\(fragment)--\(appearance.fileSuffix).png"
+                        )
+                        try data.write(to: file, options: .atomic)
+                    }
                 }
             }
         }
+
+        // TelephonyUI uses this marker to pick the @3x key set. AirCard and the
+        // themes exported from real devices carry it, so include it even though
+        // the in-app apply path does not need it.
+        try Data().write(to: telephony.appendingPathComponent("_big"), options: .atomic)
 
         let scratch = payload.appendingPathComponent("theme.zip")
         do {

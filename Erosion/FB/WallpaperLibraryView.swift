@@ -307,10 +307,10 @@ struct WallpaperLibraryView: View {
 
     private func apply() {
         guard !selected.isEmpty else { return }
-        if selected.flatMap(\.descrNames).count > 5 {
+        if selected.flatMap(\.descrNames).count > 15 {
             Alertinator.shared.alert(
-                title: "that is a lot of wallpapers",
-                body: "more than five can make some of them disappear. continue anyway?",
+                title: "too many wallpapers",
+                body: "PosterBoard gets grumpy above 15 descriptors. deselect another pack first.",
                 actionLabel: "apply anyway"
             ) {
                 reallyApply()
