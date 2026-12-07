@@ -16,6 +16,7 @@ enum TendiesBuilderError: LocalizedError {
     case noBackground
     case noWallpaper
     case emptyImage
+    case invalidPackage(String)
     case failedToZip(String)
 
     var errorDescription: String? {
@@ -30,6 +31,8 @@ enum TendiesBuilderError: LocalizedError {
             return "this project has no Wallpaper.ca. gyro wallpapers need one."
         case .emptyImage:
             return "the image could not be encoded as PNG."
+        case .invalidPackage(let message):
+            return "the wallpaper package is incomplete: \(message)"
         case .failedToZip(let message):
             return "could not build the archive: \(message)"
         }
@@ -43,99 +46,92 @@ enum TendiesBuilder {
         particleImage: UIImage? = nil,
         particles: ParticleSettings? = nil
     ) throws -> URL {
-        if let particleImage, let particles {
-            return try buildLiveWallpaper(
-                background: image,
-                name: name,
-                particleImage: particleImage,
-                settings: particles
-            )
-        }
+        try buildLayered(
+            photo: image,
+            particleImage: particleImage,
+            settings: particles,
+            name: name
+        )
+    }
 
-        guard let png = image.pngData() else { throw TendiesBuilderError.emptyImage }
+    /// Particle-only wallpaper: a black background with the sprite layers in
+    /// the live Floating view.
+    static func buildParticle(image: UIImage, name: String, settings: ParticleSettings) throws -> URL {
+        try buildLayered(
+            photo: nil,
+            particleImage: image,
+            settings: settings,
+            name: name
+        )
+    }
+
+    /// Photo, particles, or both. The well-tested LayeredAnimation layout keeps
+    /// artwork in the Floating CA, where PosterBoard renders CGImage sublayers.
+    /// The old code put the photo directly on the Background root, which shows
+    /// as a black screen on current iOS builds.
+    private static func buildLayered(
+        photo: UIImage?,
+        particleImage: UIImage?,
+        settings: ParticleSettings?,
+        name: String
+    ) throws -> URL {
+        guard photo != nil || (particleImage != nil && settings != nil) else {
+            throw TendiesBuilderError.emptyImage
+        }
 
         let work = try makeWorkFolder()
         let root = work.appendingPathComponent("payload", isDirectory: true)
         let wallpaper = try extractTemplate(gyro: false, to: root)
 
         guard let background = findCA(in: wallpaper, containing: "background"),
-              let floating = findCA(in: wallpaper, containing: "floating"),
-              let foreground = findCA(in: wallpaper, containing: "foreground") else {
+              let floating = findCA(in: wallpaper, containing: "floating") else {
             throw TendiesBuilderError.brokenTemplate
         }
 
-        let genericIndex = try Data(contentsOf: background.appendingPathComponent("index.xml"))
-        let genericManifest = try Data(contentsOf: background.appendingPathComponent("assetManifest.caml"))
-
-        try replaceContents(of: background, with: nil)
-        try writeImageCA(at: background, png: png, index: genericIndex, manifest: genericManifest)
-        try writeEmptyCA(at: floating, index: genericIndex, manifest: genericManifest)
-        try writeEmptyCA(at: foreground, index: genericIndex, manifest: genericManifest)
-
-        try updateWallpaperPlist(in: root, name: name)
-        try writeLicense(in: root)
-        return try zipRoot(root, name: name)
-    }
-
-    /// Particle-only wallpaper: a black ParameterizedCA canvas with the sprite
-    /// layers in Floating.
-    static func buildParticle(image: UIImage, name: String, settings: ParticleSettings) throws -> URL {
-        try buildLiveWallpaper(
-            background: nil,
-            name: name,
-            particleImage: image,
-            settings: settings
+        // Keep Background.ca's script file and metadata, but replace its
+        // rendered content with a plain black root. The photo lives in Floating.
+        try layeredBackgroundMain().write(
+            to: background.appendingPathComponent("main.caml"),
+            atomically: true,
+            encoding: .utf8
         )
-    }
 
-    /// Photo + particles, or particles alone. Uses the ParameterizedCA template
-    /// so PosterBoard renders BACKGROUND and FLOATING in one live CA document.
-    private static func buildLiveWallpaper(
-        background: UIImage?,
-        name: String,
-        particleImage: UIImage,
-        settings: ParticleSettings
-    ) throws -> URL {
-        let sprite = ParticlePlanner.prepare(particleImage)
-        guard let spritePNG = sprite.pngData() else {
-            throw TendiesBuilderError.emptyImage
-        }
-
-        let work = try makeWorkFolder()
-        let root = work.appendingPathComponent("payload", isDirectory: true)
-        let wallpaper = try extractTemplate(gyro: true, to: root)
-
-        guard let ca = findCA(in: wallpaper, containing: "wallpaper") else {
-            throw TendiesBuilderError.brokenTemplate
-        }
-
-        try replaceContents(of: ca, with: nil)
-        let assets = ca.appendingPathComponent("assets", isDirectory: true)
+        let assets = floating.appendingPathComponent("assets", isDirectory: true)
         try fm.createDirectory(at: assets, withIntermediateDirectories: true)
 
-        try liveManifest.write(
-            to: ca.appendingPathComponent("assetManifest.caml"),
-            atomically: true,
-            encoding: .utf8
-        )
-        try liveIndex.write(
-            to: ca.appendingPathComponent("index.xml"),
-            atomically: true,
-            encoding: .utf8
-        )
-        let main = liveMain(background: background, sprite: sprite, settings: settings)
-        try main.write(
-            to: ca.appendingPathComponent("main.caml"),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        if let background, let png = background.pngData() {
-            try png.write(to: assets.appendingPathComponent("background.png"), options: .atomic)
+        var photoPNG: Data?
+        if let photo {
+            photoPNG = screenPNG(photo)
+            guard let photoPNG else { throw TendiesBuilderError.emptyImage }
+            try photoPNG.write(to: assets.appendingPathComponent("wallpaper.png"), options: .atomic)
         }
-        try spritePNG.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
+
+        var sprite: UIImage?
+        if let particleImage, let settings, particleImage.size != .zero {
+            sprite = ParticlePlanner.prepare(particleImage)
+            guard let spritePNG = sprite?.pngData() else {
+                throw TendiesBuilderError.emptyImage
+            }
+            try spritePNG.write(to: assets.appendingPathComponent("particle.png"), options: .atomic)
+        }
+
+        try layeredFloatingMain(
+            hasPhoto: photoPNG != nil,
+            sprite: sprite,
+            settings: settings
+        ).write(
+            to: floating.appendingPathComponent("main.caml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try layeredIndex.write(
+            to: floating.appendingPathComponent("index.xml"),
+            atomically: true,
+            encoding: .utf8
+        )
 
         try updateWallpaperPlist(in: root, name: name)
+        try validatePackage(in: root)
         try writeLicense(in: root)
         return try zipRoot(root, name: name)
     }
@@ -280,112 +276,103 @@ enum TendiesBuilder {
         }
     }
 
-    private static func writeImageCA(at ca: URL, png: Data, index: Data, manifest: Data) throws {
-        try writeEmptyCA(at: ca, index: index, manifest: manifest)
-        let assets = ca.appendingPathComponent("assets", isDirectory: true)
-        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
-        try png.write(to: assets.appendingPathComponent("wallpaper.png"), options: .atomic)
+    // MARK: - layered photo / particle document
 
-        let main = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" geometryFlipped="0" name="femboycustomise background" position="195 422" speed="1">
-            <contents>
-              <CGImage src="assets/wallpaper.png"/>
-            </contents>
-          </CALayer>
-        </caml>
-        """
-        try main.write(to: ca.appendingPathComponent("main.caml"), atomically: true, encoding: .utf8)
-    }
-
-    // MARK: - parameterized photo / particle document
-
-    private static let liveManifest = """
-    <?xml version="1.0" encoding="UTF-8"?>
-
-    <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-      <MicaAssetManifest>
-        <modules type="NSArray"/>
-      </MicaAssetManifest>
-    </caml>
+    private static let layeredStateBlocks = """
+      <scriptComponents/>
+      <states>
+        <LKState name="Locked">
+          <elements/>
+        </LKState>
+        <LKState name="Unlock">
+          <elements/>
+        </LKState>
+        <LKState name="Sleep">
+          <elements/>
+        </LKState>
+      </states>
+      <stateTransitions>
+        <LKStateTransition fromState="*" toState="Unlock"><elements/></LKStateTransition>
+        <LKStateTransition fromState="Unlock" toState="*"><elements/></LKStateTransition>
+        <LKStateTransition fromState="*" toState="Locked"><elements/></LKStateTransition>
+        <LKStateTransition fromState="Locked" toState="*"><elements/></LKStateTransition>
+        <LKStateTransition fromState="*" toState="Sleep"><elements/></LKStateTransition>
+        <LKStateTransition fromState="Sleep" toState="*"><elements/></LKStateTransition>
+      </stateTransitions>
     """
 
-    private static let liveIndex = """
+    /// Minimal CA index used by the working image-in-Floating wallpapers. The
+    /// CAPlayground index carries editor-only guides and a manifest entry that
+    /// are not needed at render time.
+    private static let layeredIndex = """
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
     <plist version="1.0">
     <dict>
-    \t<key>assetManifest</key>
-    \t<string>assetManifest.caml</string>
-    \t<key>documentHeight</key>
-    \t<real>844</real>
-    \t<key>documentResizesToView</key>
-    \t<false/>
-    \t<key>documentWidth</key>
-    \t<real>390</real>
-    \t<key>geometryFlipped</key>
-    \t<false/>
-    \t<key>loopEnd</key>
-    \t<real>+infinity</real>
-    \t<key>loopStart</key>
-    \t<real>0.0</real>
-    \t<key>loopingEnabled</key>
-    \t<true/>
     \t<key>rootDocument</key>
     \t<string>main.caml</string>
-    \t<key>scalesToFitInPlayer</key>
-    \t<true/>
     </dict>
     </plist>
     """
 
-    private static func liveMain(
-        background: UIImage?,
-        sprite: UIImage,
-        settings: ParticleSettings
-    ) -> String {
-        let docW = 390.0
-        let docH = 844.0
+    /// The Background CA in the working LayeredAnimation samples is an empty
+    /// root with the template script. It must not carry the photo as its root
+    /// contents; PosterBoard renders that as a black screen. Keep the script so
+    /// the template's own state machinery stays valid.
+    private static func layeredBackgroundMain() -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" geometryFlipped="1" hidden="0" name="Root Layer" position="195 422" speed="1">
+            <backgroundColor value="0 0 0"/>
+            <sublayers/>
+            <scriptObject relativePath="/assets/Root_Layer.js" src="assets/Root_Layer.js"/>
+        \(layeredStateBlocks)
+          </CALayer>
+        </caml>
+        """
+    }
 
-        var backgroundLayer = ""
-        if background != nil {
-            backgroundLayer = """
-                  <CALayer id="bg" name="BG" bounds="0 0 390 844" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
+    /// The Floating CA is where the known-good photo wallpapers keep images.
+    /// Photo and particles are direct sublayers of its root, above the black
+    /// Background CA.
+    private static func layeredFloatingMain(
+        hasPhoto: Bool,
+        sprite: UIImage?,
+        settings: ParticleSettings?
+    ) -> String {
+        var photoLayer = ""
+        if hasPhoto {
+            photoLayer = """
+                  <CALayer name="Photo" bounds="0 0 390 844" position="195 422" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
                     <contents>
-                      <CGImage src="assets/background.png"/>
+                      <CGImage src="assets/wallpaper.png"/>
                     </contents>
                   </CALayer>
 
             """
         }
 
-        let plans = ParticlePlanner.plans(sprite: sprite, settings: settings)
         var particleLayers = ""
-        for (index, plan) in plans.enumerated() {
-            particleLayers += particleLayerXML(plan, index: index, docHeight: docH)
+        if let sprite, let settings {
+            let plans = ParticlePlanner.plans(sprite: sprite, settings: settings, canvas: CGSize(width: 390, height: 844))
+            for (index, plan) in plans.enumerated() {
+                particleLayers += particleLayerXML(
+                    plan,
+                    index: index,
+                    docHeight: 844,
+                    flipY: true
+                )
+            }
         }
 
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="__capRootLayer__" name="Root Layer" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" opacity="1" transform="rotate(0deg)" backgroundColor="0 0 0 1" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
-            <style>
-              <wallpaperBackgroundAssetNames type="NSArray"/>
-              <wallpaperFloatingAssetNames type="NSArray"/>
-              <wallpaperParallaxGroups type="NSArray"/>
-              <wallpaperPropertyGroups type="NSArray"/>
-            </style>
+          <CALayer id="1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" hidden="0" name="Root Layer" position="195 422">
             <sublayers>
-              <CALayer id="background" name="BACKGROUND" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
-                <sublayers>
-        \(backgroundLayer)        </sublayers>
-              </CALayer>
-              <CALayer id="floating" name="FLOATING" bounds="0 0 \(num(docW)) \(num(docH))" position="195 422" geometryFlipped="0" masksToBounds="0" opacity="1" transform="rotate(0deg)" cornerRadius="0" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
-                <sublayers>
-        \(particleLayers)        </sublayers>
-              </CALayer>
-            </sublayers>
+        \(photoLayer)\(particleLayers)    </sublayers>
+        \(layeredStateBlocks)
           </CALayer>
         </caml>
         """
@@ -394,11 +381,14 @@ enum TendiesBuilder {
     private static func particleLayerXML(
         _ plan: ParticlePlan,
         index: Int,
-        docHeight: Double
+        docHeight: Double,
+        flipY: Bool
     ) -> String {
-        // The planner runs in UIKit coordinates (y down). CAML uses y up.
-        let startY = docHeight - Double(plan.start.y)
-        let endY = docHeight - Double(plan.end.y)
+        // The planner runs in UIKit coordinates (y down). CAML layers use
+        // y-up, so flip the particle positions on the way out. The photo layer
+        // is full-canvas and does not need a transform.
+        let startY = flipY ? docHeight - Double(plan.start.y) : Double(plan.start.y)
+        let endY = flipY ? docHeight - Double(plan.end.y) : Double(plan.end.y)
         let width = Double(plan.size.width)
         let height = Double(plan.size.height)
 
@@ -494,6 +484,23 @@ enum TendiesBuilder {
         String(format: "%.6g", value)
     }
 
+    /// Flatten the editor canvas to the exact 390x844 poster geometry, in
+    /// sRGB, with an opaque black base. Wide-gamut/HDR photo PNGs are a known
+    /// source of blank CAML contents on device.
+    private static func screenPNG(_ image: UIImage) -> Data? {
+        let size = CGSize(width: 390, height: 844)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 3
+        format.opaque = true
+        format.preferredRange = .standard
+        let normalized = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return normalized.pngData()
+    }
+
     private static func writeEmptyCA(at ca: URL, index: Data, manifest: Data) throws {
         try index.write(to: ca.appendingPathComponent("index.xml"), options: .atomic)
         try manifest.write(to: ca.appendingPathComponent("assetManifest.caml"), options: .atomic)
@@ -528,6 +535,7 @@ enum TendiesBuilder {
         ) else { throw TendiesBuilderError.brokenTemplate }
 
         var wallpaperPlist: URL?
+        var wallpaperFolderName: String?
         var descriptorIDFile: URL?
         var userInfoFile: URL?
 
@@ -535,6 +543,7 @@ enum TendiesBuilder {
             switch url.lastPathComponent {
             case "Wallpaper.plist":
                 wallpaperPlist = url
+                wallpaperFolderName = url.deletingLastPathComponent().lastPathComponent
             case "com.apple.posterkit.provider.descriptor.identifier":
                 descriptorIDFile = url
             case "com.apple.posterkit.provider.contents.userInfo":
@@ -575,9 +584,128 @@ enum TendiesBuilder {
         if let userInfoFile,
            let data = try? Data(contentsOf: userInfoFile),
            var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
-            plist["wallpaperRepresentingIdentifier"] = identifier
+            plist["wallpaperRepresentingIdentifier"] = String(identifier)
+            if let wallpaperFolderName {
+                plist["wallpaperRepresentingFileName"] = wallpaperFolderName
+            }
             if let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
                 try newData.write(to: userInfoFile, options: .atomic)
+            }
+        }
+    }
+
+    /// Catch the two failures that otherwise only show up as a black screen on
+    /// device: a CAML layer that references a missing asset, and a Wallpaper
+    /// plist whose asset identifier does not match its outer identifier.
+    private static func validatePackage(in root: URL) throws {
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            throw TendiesBuilderError.invalidPackage("the payload could not be read.")
+        }
+
+        var caFolders: [URL] = []
+        var wallpaperPlists: [URL] = []
+
+        for case let url as URL in enumerator {
+            if url.lastPathComponent == "Wallpaper.plist" {
+                wallpaperPlists.append(url)
+                continue
+            }
+            guard url.pathExtension.lowercased() == "ca",
+                  let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true else { continue }
+            caFolders.append(url)
+            enumerator.skipDescendants()
+        }
+
+        guard !caFolders.isEmpty else {
+            throw TendiesBuilderError.invalidPackage("no Core Animation folder was written.")
+        }
+        guard !wallpaperPlists.isEmpty else {
+            throw TendiesBuilderError.invalidPackage("no Wallpaper.plist was written.")
+        }
+
+        for ca in caFolders {
+            try validateCA(ca)
+        }
+        for plistURL in wallpaperPlists {
+            try validateWallpaperPlist(plistURL)
+        }
+    }
+
+    private static func validateCA(_ ca: URL) throws {
+        for name in ["main.caml", "index.xml"] {
+            let url = ca.appendingPathComponent(name)
+            guard let data = try? Data(contentsOf: url),
+                  !data.isEmpty,
+                  XMLParser(data: data).parse() else {
+                throw TendiesBuilderError.invalidPackage("\(name) is missing or malformed in \(ca.lastPathComponent).")
+            }
+        }
+
+        let manifest = ca.appendingPathComponent("assetManifest.caml")
+        if let data = try? Data(contentsOf: manifest), !data.isEmpty {
+            guard XMLParser(data: data).parse() else {
+                throw TendiesBuilderError.invalidPackage("assetManifest.caml is malformed in \(ca.lastPathComponent).")
+            }
+        }
+
+        guard let mainData = try? Data(contentsOf: ca.appendingPathComponent("main.caml")),
+              let main = String(data: mainData, encoding: .utf8),
+              let regex = try? NSRegularExpression(pattern: #"src=\"([^\"]+)\""#) else {
+            throw TendiesBuilderError.invalidPackage("main.caml could not be inspected in \(ca.lastPathComponent).")
+        }
+
+        let ns = main as NSString
+        for match in regex.matches(in: main, range: NSRange(location: 0, length: ns.length)) {
+            let src = ns.substring(with: match.range(at: 1))
+            guard !src.isEmpty else { continue }
+            guard fm.fileExists(atPath: ca.appendingPathComponent(src).path) else {
+                throw TendiesBuilderError.invalidPackage("\(src) is missing from \(ca.lastPathComponent).")
+            }
+        }
+    }
+
+    private static func validateWallpaperPlist(_ url: URL) throws {
+        guard let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            throw TendiesBuilderError.invalidPackage("Wallpaper.plist could not be read.")
+        }
+        guard let identifier = plist["identifier"] else {
+            throw TendiesBuilderError.invalidPackage("Wallpaper.plist has no identifier.")
+        }
+
+        let directory = url.deletingLastPathComponent()
+        guard let assets = plist["assets"] as? [String: Any], !assets.isEmpty else {
+            throw TendiesBuilderError.invalidPackage("Wallpaper.plist has no assets.")
+        }
+
+        for (assetKey, assetValue) in assets {
+            guard let variants = assetValue as? [String: Any] else { continue }
+            for (variantKey, variantValue) in variants {
+                guard let definition = variantValue as? [String: Any] else { continue }
+                let label = "\(assetKey).\(variantKey)"
+
+                if let definitionID = definition["identifier"], "\(definitionID)" != "\(identifier)" {
+                    throw TendiesBuilderError.invalidPackage("\(label) identifier does not match the wallpaper identifier.")
+                }
+
+                if let fileName = definition["assetFileName"] as? String {
+                    guard fm.fileExists(atPath: directory.appendingPathComponent(fileName).path) else {
+                        throw TendiesBuilderError.invalidPackage("\(fileName) is missing for \(label).")
+                    }
+                }
+
+                for key in ["backgroundAnimationFileName", "floatingAnimationFileNameKey", "foregroundAnimationFileName"] {
+                    guard let folder = definition[key] as? String, !folder.isEmpty else { continue }
+                    let main = directory.appendingPathComponent(folder).appendingPathComponent("main.caml")
+                    guard fm.fileExists(atPath: main.path) else {
+                        throw TendiesBuilderError.invalidPackage("\(folder) is missing for \(label).")
+                    }
+                }
             }
         }
     }

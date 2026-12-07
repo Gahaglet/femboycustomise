@@ -133,9 +133,9 @@ final class PBHandler {
             case "com.apple.posterkit.provider.descriptor.identifier":
                 try? String(id).data(using: .utf8)?.write(to: url)
             case "com.apple.posterkit.provider.contents.userInfo":
-                setPlistValAndWrite(url, key: "wallpaperRepresentingIdentifier", value: id)
+                setPlistValAndWrite(url, key: "wallpaperRepresentingIdentifier", value: String(id))
             case "Wallpaper.plist":
-                setPlistValAndWrite(url, key: "identifier", value: id)
+                rewriteWallpaperIdentifiers(url, id: id)
             default: continue
             }
         }
@@ -154,6 +154,35 @@ final class PBHandler {
             try newData.write(to: url)
         } catch {
             print("(pb) failed to update plist: \(error.localizedDescription)")
+        }
+    }
+
+    /// The top-level wallpaper identifier must match the identifier stored on
+    /// the asset entry, otherwise PosterBoard cannot pair the descriptor with
+    /// its wallpaper contents and renders an empty (black) screen.
+    private func rewriteWallpaperIdentifiers(_ url: URL, id: Int) {
+        do {
+            guard let data = fm.contents(atPath: url.path),
+                  var dict = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+                throw "failed to get plist!"
+            }
+            dict["identifier"] = id
+            if var assets = dict["assets"] as? [String: Any] {
+                for (assetKey, assetValue) in assets {
+                    guard var variants = assetValue as? [String: Any] else { continue }
+                    for (variantKey, variantValue) in variants {
+                        guard var definition = variantValue as? [String: Any] else { continue }
+                        definition["identifier"] = id
+                        variants[variantKey] = definition
+                    }
+                    assets[assetKey] = variants
+                }
+                dict["assets"] = assets
+            }
+            let newData = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+            try newData.write(to: url)
+        } catch {
+            print("(pb) failed to update wallpaper identifiers: \(error.localizedDescription)")
         }
     }
 }

@@ -82,7 +82,7 @@ the output uses Phone's real cache names (for example `en-2-A B C--white.png`), 
 - **photo**: pick a photo, add a caption, choose a background, zoom/offset it, then build a flat `.tendies`. turn on **particles**, pick a transparent PNG, choose a direction, and tune speed, size, spread and count to keep it moving above the photo.
 - **particles**: build a sprite-only moving wallpaper. choose **from top** / **down left** / **down right**, then tune the same controls. the preview and the exported `.tendies` share one planner, so they move the same way.
 
-photo + particles uses the ParameterizedCA template with the photo in `BACKGROUND` and one animated CALayer per particle in `FLOATING`, using `CAKeyframeAnimation` paths (the Tendies Maker mechanic). a flat photo without particles stays in the LayeredAnimation template.
+every photo wallpaper — with or without particles — uses the working LayeredAnimation layout: the flattened photo and each particle are `CALayer` sublayers of `FLOATING`, with `CAKeyframeAnimation` paths for the particles. `Background.ca` stays an empty black root with the template script and state blocks; the old builder put the photo on that root and PosterBoard rendered it as a black screen. descriptor/asset identifiers stay in sync when the wallpaper is imported.
 
 ---
 
@@ -104,9 +104,9 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 
 ## package format notes
 
-- `.tendies` is a zipped PosterBoard descriptor. this app uses CAPlayground's `tendies.zip` template (`LayeredAnimation`) and `gyro-tendies.zip` (`ParameterizedCA`).
-- descriptor IDs are re-randomised on import, same as Erosion.
-- particles are written as individual CALayers in `FLOATING`, each with `position.y`, `position.x`, rotation and opacity keyframes. the PNG is capped at 128 px and shared by all particle layers.
+- `.tendies` is a zipped PosterBoard descriptor. imported CAPlayground projects keep their matching `LayeredAnimation` / `ParameterizedCA` template; photo and particle exports use the `LayeredAnimation` template and keep their CGImage layers in `Floating`.
+- descriptor IDs are re-randomised on import, same as Erosion. the top-level wallpaper identifier and every `assets` entry are updated together so PosterBoard can pair the descriptor with its content.
+- the flattened photo is normalised to a 390x844 point canvas at 3x, sRGB, opaque black base, so wide-gamut/HDR source PNGs cannot produce blank contents on device.
 - `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying keeps the dark (`white`) and light (`mask`) key sets separate instead of painting both with one image.
 - the app group is read dynamically from the signature. the fallback string only exists to show a useful warning.
 
