@@ -503,38 +503,54 @@ struct CAProjectDetailView: View {
 // MARK: - static editor
 
 enum FBWallpaperStyle: String, CaseIterable, Identifiable {
-    case bubblegum
-    case midnight
-    case lilac
-    case cream
+    case ink
+    case graphite
+    case steel
+    case silver
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .bubblegum: return "bubblegum"
-        case .midnight: return "midnight"
-        case .lilac: return "lilac"
-        case .cream: return "cream"
+        case .ink: return "ink"
+        case .graphite: return "graphite"
+        case .steel: return "steel"
+        case .silver: return "silver"
         }
     }
 
     var colors: [Color] {
         switch self {
-        case .bubblegum:
-            return [Color(red: 1.0, green: 0.30, blue: 0.63), Color(red: 0.98, green: 0.53, blue: 0.79), Color(red: 0.73, green: 0.42, blue: 1.0)]
-        case .midnight:
-            return [Color(red: 0.035, green: 0.018, blue: 0.075), Color(red: 0.11, green: 0.035, blue: 0.16), Color(red: 0.24, green: 0.06, blue: 0.22)]
-        case .lilac:
-            return [Color(red: 0.44, green: 0.23, blue: 0.72), Color(red: 0.69, green: 0.44, blue: 0.98), Color(red: 0.95, green: 0.65, blue: 0.92)]
-        case .cream:
-            return [Color(red: 1.0, green: 0.94, blue: 0.90), Color(red: 1.0, green: 0.83, blue: 0.86), Color(red: 0.98, green: 0.72, blue: 0.84)]
+        case .ink:
+            return [
+                Color(red: 0.016, green: 0.018, blue: 0.024),
+                Color(red: 0.070, green: 0.075, blue: 0.088),
+                Color(red: 0.016, green: 0.018, blue: 0.024)
+            ]
+        case .graphite:
+            return [
+                Color(red: 0.055, green: 0.060, blue: 0.070),
+                Color(red: 0.19, green: 0.20, blue: 0.23),
+                Color(red: 0.045, green: 0.050, blue: 0.060)
+            ]
+        case .steel:
+            return [
+                Color(red: 0.18, green: 0.20, blue: 0.24),
+                Color(red: 0.44, green: 0.47, blue: 0.53),
+                Color(red: 0.10, green: 0.11, blue: 0.14)
+            ]
+        case .silver:
+            return [
+                Color(red: 0.84, green: 0.86, blue: 0.90),
+                Color(red: 0.96, green: 0.965, blue: 0.975),
+                Color(red: 0.66, green: 0.69, blue: 0.74)
+            ]
         }
     }
 
-    var captionColor: Color {
-        self == .cream ? Color(red: 0.23, green: 0.05, blue: 0.16) : .white
-    }
+    /// Every style ends under a black bottom scrim, so the caption always
+    /// stays light. The preset only changes the artwork behind it.
+    var captionColor: Color { .white }
 }
 
 struct StaticWallpaperCanvas: View {
@@ -597,7 +613,7 @@ struct StaticEditorView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var caption = "femboycustomise"
-    @State private var style: FBWallpaperStyle = .bubblegum
+    @State private var style: FBWallpaperStyle = .ink
     @State private var zoom: CGFloat = 1.0
     @State private var offsetX: CGFloat = 0
     @State private var offsetY: CGFloat = 0

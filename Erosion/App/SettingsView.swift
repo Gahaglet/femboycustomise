@@ -104,6 +104,9 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(FBTheme.background)
+            .tint(FBTheme.accent)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -162,9 +165,12 @@ struct AcknowledgementsView: View {
                         }
                     }, label: { Text("CAPlayground templates")})
                 }
+                .scrollContentBackground(.hidden)
+                .background(FBTheme.background)
             }
             .navigationTitle("Acknowledgements")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(FBTheme.accent)
         }
     }
 }

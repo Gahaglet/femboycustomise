@@ -2,10 +2,16 @@
 //  PassthmBuilder.swift
 //  femboycustomise
 //
-//  Renders the twelve Phone keypad buttons into the TelephonyUI-10 layout and
-//  packs them as a .passthm. This mirrors the layout used by imported themes:
+//  Renders the twelve Phone keypad buttons into the TelephonyUI-10 cache names
+//  and packs them as a .passthm:
 //
-//    TelephonyUI-10/{en,other,ru,uk}-{key}---{white,mask}.png
+//    TelephonyUI-10/en-2-A B C--white.png
+//    TelephonyUI-10/ru-2-A B C--mask.png
+//    TelephonyUI-10/en-1---white.png
+//    TelephonyUI-10/en-0-+--white.png
+//
+//  The lettered keys must keep their letters in the file name. A plain
+//  `en-2---white.png` is ignored by Phone for 2–9.
 //
 
 import Foundation
