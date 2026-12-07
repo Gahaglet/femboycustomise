@@ -176,6 +176,9 @@ final class TendiesPreviewCache {
         for case let url as URL in enumerator {
             let ext = url.pathExtension.lowercased()
             guard ["png", "jpg", "jpeg", "heic", "webp"].contains(ext) else { continue }
+            // Emitter sprites are tiny and look like a blurry card when scaled
+            // up. Let the library show its gradient fallback instead.
+            guard url.lastPathComponent != "particle.png" else { continue }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if best == nil || size > best!.1 {
                 best = (url, size)
