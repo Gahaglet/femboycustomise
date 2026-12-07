@@ -55,7 +55,7 @@ you only need a computer for the first sideload. after that, SideStore refreshes
 3. hit **apply**. the black-and-white accept screen shows while descriptors are copied; tap **accept** when it finishes.
 4. PosterBoard opens. kill it from the app switcher, then open it again.
 
-more than 5 wallpapers at once can make some disappear. the app warns you.
+more than 15 descriptors at once can make some disappear. the app warns you.
 
 ### dialers (`.passthm`)
 
@@ -74,7 +74,7 @@ reset from the same tab if you want the stock keys back.
 - zoom and offset the photo in single-key mode.
 - **save + apply** writes `TelephonyUI-10` and updates the Phone cache in one go.
 
-the output is 96 PNGs: 12 keys × `en`/`other`/`ru`/`uk` × white + mask. the mask set is the light-mode version.
+the output is 96 PNGs: 12 keys × `en`/`other`/`ru`/`uk` × white + mask, using Phone's real cache names (for example `en-2-A B C--white.png`). the mask set is the light-mode version.
 
 ### CA studio
 
