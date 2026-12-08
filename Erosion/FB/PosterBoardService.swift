@@ -92,17 +92,11 @@ final class PosterBoardService {
                     : container.appendingPathComponent(UUID().uuidString)
                 do {
                     if object.targetDescr != .mercury {
-                        // Repair old imports before copying. The stored copy is
-                        // in our sandbox, so it is always writable; the applied
-                        // copy inside PosterBoard may reject writes even after
-                        // the container grant, which used to block apply with a
-                        // false "identifiers could not be synchronized" error.
-                        if !pbHandler.verifyIdentifiers(in: source) {
-                            pbHandler.syncIdentifiers(in: source, id: Int.random(in: 9999...99999))
-                            if !pbHandler.verifyIdentifiers(in: source) {
-                                print("(fb-pb) identifier check still failing for \(source.lastPathComponent); applying the imported copy anyway")
-                            }
-                        }
+                        // Older builds rewrote Wallpaper.plist ids without
+                        // renaming the 7400.* CA folders, which made the package
+                        // render black. Repair the stored copy in our sandbox;
+                        // never rely on writing inside the PosterBoard container.
+                        pbHandler.repairLegacyWallpaperIdentifiers(in: source)
                     }
                     try fm.copyItem(at: source, to: target)
                 } catch {

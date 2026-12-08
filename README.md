@@ -85,7 +85,7 @@ the output uses Phone's real cache names (for example `en-2-A B C--white.png`), 
 
 layered projects live in `Documents/LayerStudio` as `project.json` plus an `assets` folder. the builder writes one `main.caml` per view, copies only the assets that view uses, and emits `LKStateSetValue` entries for the states that have overrides. the template `index.xml` and `assetManifest.caml` are kept, and every archive is validated before it is zipped. gifs are capped at 24 frames and 780 x 1688 per frame to keep the archive small enough for PosterBoard.
 
-every photo wallpaper — with or without particles — uses the working LayeredAnimation layout: the flattened photo is a full-canvas `CALayer` sublayer of `BACKGROUND` (never the root layer's `<contents>`), and each particle is a `CALayer` sublayer of `FLOATING` with `CAKeyframeAnimation` paths. `Background.ca` keeps the template script and state blocks. descriptor, wallpaper, asset and userInfo identifiers are written together and re-synchronized on import and apply, because a mismatch makes PosterBoard render an empty black wallpaper.
+every photo wallpaper — with or without particles — uses the working LayeredAnimation layout: the flattened photo is a full-canvas `CALayer` sublayer of `BACKGROUND` (never the root layer's `<contents>`), and each particle is a `CALayer` sublayer of `FLOATING` with `CAKeyframeAnimation` paths. `Background.ca` keeps the template script and state blocks. the wallpaper package keeps the template's internal `7400` id and `7400.*` CA folder names; only the descriptor id and userInfo id are randomized on import. rewriting `Wallpaper.plist` alone made the package internally inconsistent and produced black wallpapers, so old copies are repaired before apply.
 
 ---
 
@@ -107,8 +107,8 @@ output: `Erosion.ipa` (signed with `Erosion/Erosion.entitlements`).
 
 ## package format notes
 
-- `.tendies` is a zipped PosterBoard descriptor. imported CAPlayground projects keep their matching `LayeredAnimation` / `ParameterizedCA` template; photo and particle exports use the `LayeredAnimation` template and keep their CGImage layers in `Floating`.
-- descriptor IDs are re-randomised on import, same as Erosion. the top-level wallpaper identifier and every `assets` entry are updated together so PosterBoard can pair the descriptor with its content.
+- `.tendies` is a zipped PosterBoard descriptor. imported CAPlayground projects keep their matching `LayeredAnimation` / `ParameterizedCA` template; photo exports use the `LayeredAnimation` template with the photo in `Background` and particles in `Floating`.
+- descriptor IDs are re-randomised on import, same as Erosion. the wallpaper's internal identifier and CA folder names stay at the template values, because rewriting only some of them makes PosterBoard render a black wallpaper.
 - the flattened photo is normalised to a 390x844 point canvas at 3x, sRGB, opaque black base, so wide-gamut/HDR source PNGs cannot produce blank contents on device.
 - `.passthm` is a zipped `TelephonyUI-10` image cache. the editor writes all four language slots and both white/mask appearances; applying keeps the dark (`white`) and light (`mask`) key sets separate instead of painting both with one image.
 - the app group is read dynamically from the signature. the fallback string only exists to show a useful warning.

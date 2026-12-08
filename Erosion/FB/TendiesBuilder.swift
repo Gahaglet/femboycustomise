@@ -530,62 +530,38 @@ enum TendiesBuilder {
         ) else { throw TendiesBuilderError.brokenTemplate }
 
         var wallpaperPlist: URL?
-        var wallpaperFolderName: String?
-        var descriptorIDFile: URL?
-        var userInfoFile: URL?
 
         for case let url as URL in enumerator {
-            switch url.lastPathComponent {
-            case "Wallpaper.plist":
+            if url.lastPathComponent == "Wallpaper.plist" {
                 wallpaperPlist = url
-                wallpaperFolderName = url.deletingLastPathComponent().lastPathComponent
-            case "com.apple.posterkit.provider.descriptor.identifier":
-                descriptorIDFile = url
-            case "com.apple.posterkit.provider.contents.userInfo":
-                userInfoFile = url
-            default:
-                continue
+                break
             }
         }
 
-        let identifier = Int.random(in: 10000...99999)
-        if let wallpaperPlist,
-           let data = try? Data(contentsOf: wallpaperPlist),
-           var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
-            plist["name"] = name
-            plist["family"] = "FemboyCustomise"
-            plist["identifier"] = identifier
-            plist.removeValue(forKey: "productTypes")
-
-            if var assets = plist["assets"] as? [String: Any],
-               var lockAndHome = assets["lockAndHome"] as? [String: Any],
-               var def = lockAndHome["default"] as? [String: Any] {
-                def["name"] = name
-                def["identifier"] = identifier
-                lockAndHome["default"] = def
-                assets["lockAndHome"] = lockAndHome
-                plist["assets"] = assets
-            }
-
-            if let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
-                try newData.write(to: wallpaperPlist, options: .atomic)
-            }
+        // Only the display name changes. Keep the template's identifier, its
+        // 7400.* CA folder names and its family intact: PosterBoard resolves
+        // the package by those names, and rewriting the id alone produced
+        // black wallpapers in 0.2.3 - 0.3.1.
+        guard let wallpaperPlist,
+              let data = try? Data(contentsOf: wallpaperPlist),
+              var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return
         }
 
-        if let descriptorIDFile {
-            try String(identifier).data(using: .utf8)?.write(to: descriptorIDFile, options: .atomic)
+        plist["name"] = name
+        plist.removeValue(forKey: "productTypes")
+
+        if var assets = plist["assets"] as? [String: Any],
+           var lockAndHome = assets["lockAndHome"] as? [String: Any],
+           var def = lockAndHome["default"] as? [String: Any] {
+            def["name"] = name
+            lockAndHome["default"] = def
+            assets["lockAndHome"] = lockAndHome
+            plist["assets"] = assets
         }
 
-        if let userInfoFile,
-           let data = try? Data(contentsOf: userInfoFile),
-           var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
-            plist["wallpaperRepresentingIdentifier"] = String(identifier)
-            if let wallpaperFolderName {
-                plist["wallpaperRepresentingFileName"] = wallpaperFolderName
-            }
-            if let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
-                try newData.write(to: userInfoFile, options: .atomic)
-            }
+        if let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
+            try newData.write(to: wallpaperPlist, options: .atomic)
         }
     }
 
