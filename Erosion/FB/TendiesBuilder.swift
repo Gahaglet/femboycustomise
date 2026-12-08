@@ -65,10 +65,11 @@ enum TendiesBuilder {
         )
     }
 
-    /// Photo, particles, or both. The photo is a normal Background sublayer and
-    /// the particles are Floating sublayers, matching the two proven
-    /// LayeredAnimation layouts. The old code put the photo on the Background
-    /// root's <contents>, which no working sample does.
+    /// Photo and/or particles, expressed as a layered project so every build
+    /// goes through the same CAML writer as the layers editor. The old photo
+    /// path wrote its own main.caml, replaced the Floating index.xml with a
+    /// minimal plist and kept the template script object, which made the
+    /// package differ from the proven layers output.
     private static func buildLayered(
         photo: UIImage?,
         particleImage: UIImage?,
@@ -79,65 +80,34 @@ enum TendiesBuilder {
             throw TendiesBuilderError.emptyImage
         }
 
-        let work = try makeWorkFolder()
-        let root = work.appendingPathComponent("payload", isDirectory: true)
-        let wallpaper = try extractTemplate(gyro: false, to: root)
+        let assets = try makeWorkFolder().appendingPathComponent("assets", isDirectory: true)
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
 
-        guard let background = findCA(in: wallpaper, containing: "background"),
-              let floating = findCA(in: wallpaper, containing: "floating") else {
-            throw TendiesBuilderError.brokenTemplate
-        }
+        var project = FBLayeredProject(name: name, folderName: UUID().uuidString)
+        project.background = .black
 
-        // A full-screen photo belongs on a sublayer of Background, exactly where
-        // a CAPlayground image layer lives. Keep the root's <contents> empty;
-        // no working sample puts artwork there. Particles stay in Floating so
-        // they keep moving over the photo.
-        let backgroundAssets = background.appendingPathComponent("assets", isDirectory: true)
-        try fm.createDirectory(at: backgroundAssets, withIntermediateDirectories: true)
-
-        var photoPNG: Data?
         if let photo {
-            photoPNG = screenPNG(photo)
-            guard let photoPNG else { throw TendiesBuilderError.emptyImage }
-            try photoPNG.write(to: backgroundAssets.appendingPathComponent("wallpaper.png"), options: .atomic)
+            guard let png = screenPNG(photo) else { throw TendiesBuilderError.emptyImage }
+            try png.write(to: assets.appendingPathComponent("wallpaper.png"), options: .atomic)
+            project.layers.append(FBLayer(
+                name: "photo",
+                kind: .photo,
+                view: .background,
+                assetName: "wallpaper.png",
+                centerX: 195,
+                centerY: 422,
+                width: 390,
+                height: 844
+            ))
         }
 
-        let floatingAssets = floating.appendingPathComponent("assets", isDirectory: true)
-        try fm.createDirectory(at: floatingAssets, withIntermediateDirectories: true)
-
-        var sprite: UIImage?
-        if let particleImage, let settings, particleImage.size != .zero {
-            sprite = ParticlePlanner.prepare(particleImage)
-            guard let spritePNG = sprite?.pngData() else {
-                throw TendiesBuilderError.emptyImage
-            }
-            try spritePNG.write(to: floatingAssets.appendingPathComponent("particle.png"), options: .atomic)
-        }
-
-        try layeredBackgroundMain(hasPhoto: photoPNG != nil).write(
-            to: background.appendingPathComponent("main.caml"),
-            atomically: true,
-            encoding: .utf8
+        return try build(
+            layeredProject: project,
+            assetsFolder: assets,
+            name: name,
+            particleSprite: particleImage,
+            particleSettings: settings
         )
-
-        try layeredFloatingMain(
-            sprite: sprite,
-            settings: settings
-        ).write(
-            to: floating.appendingPathComponent("main.caml"),
-            atomically: true,
-            encoding: .utf8
-        )
-        try layeredIndex.write(
-            to: floating.appendingPathComponent("index.xml"),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        try updateWallpaperPlist(in: root, name: name)
-        try validatePackage(in: root)
-        try writeLicense(in: root)
-        return try zipRoot(root, name: name)
     }
 
     static func build(projectRoot: URL, name: String, gyro: Bool) throws -> URL {
@@ -733,9 +703,12 @@ enum TendiesBuilder {
     static func build(
         layeredProject project: FBLayeredProject,
         assetsFolder: URL,
-        name: String
+        name: String,
+        particleSprite: UIImage? = nil,
+        particleSettings: ParticleSettings? = nil
     ) throws -> URL {
-        guard !project.layers.isEmpty else { throw TendiesBuilderError.emptyImage }
+        let hasParticles = particleSprite != nil && particleSettings != nil
+        guard !project.layers.isEmpty || hasParticles else { throw TendiesBuilderError.emptyImage }
 
         let work = try makeWorkFolder()
         let root = work.appendingPathComponent("payload", isDirectory: true)
@@ -756,10 +729,25 @@ enum TendiesBuilder {
         for (view, ca) in views {
             let layers = project.layers.filter { $0.view == view }
             try writeLayeredAssets(for: layers, to: ca, source: assetsFolder)
+
+            var extraSublayers = ""
+            if view == .floating, let particleSprite, let particleSettings, particleSprite.size != .zero {
+                let prepared = ParticlePlanner.prepare(particleSprite)
+                if let spritePNG = prepared.pngData() {
+                    try spritePNG.write(
+                        to: ca.appendingPathComponent("assets", isDirectory: true)
+                            .appendingPathComponent("particle.png"),
+                        options: .atomic
+                    )
+                    extraSublayers = layeredParticleXML(sprite: prepared, settings: particleSettings)
+                }
+            }
+
             let xml = layeredDocument(
                 view: view,
                 layers: layers,
-                background: project.background
+                background: project.background,
+                extraSublayers: extraSublayers
             )
             try xml.write(
                 to: ca.appendingPathComponent("main.caml"),
@@ -817,9 +805,17 @@ enum TendiesBuilder {
     private static func layeredDocument(
         view: FBLayerView,
         layers: [FBLayer],
-        background: FBColor
+        background: FBColor,
+        extraSublayers: String = ""
     ) -> String {
-        let sublayers = layers.map { layeredLayerXML($0) }.joined(separator: "\n")
+        var sublayerXML = layers.map { layeredLayerXML($0) }.joined(separator: "\n")
+        if !extraSublayers.isEmpty {
+            if !sublayerXML.isEmpty {
+                sublayerXML += "\n"
+            }
+            sublayerXML += extraSublayers
+        }
+        let sublayers = sublayerXML
         let backgroundColor: String
         if view == .background {
             backgroundColor = """
@@ -914,6 +910,17 @@ enum TendiesBuilder {
         \(body)
         </CALayer>
         """
+    }
+
+    private static func layeredParticleXML(sprite: UIImage, settings: ParticleSettings) -> String {
+        let plans = ParticlePlanner.plans(
+            sprite: sprite,
+            settings: settings,
+            canvas: CGSize(width: 390, height: 844)
+        )
+        return plans.enumerated().map { index, plan in
+            particleLayerXML(plan, index: index)
+        }.joined()
     }
 
     private static func layeredStateBlocks(for layers: [FBLayer]) -> String {
