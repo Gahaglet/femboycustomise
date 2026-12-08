@@ -92,6 +92,8 @@ enum TendiesBuilder {
             project.layers.append(FBLayer(
                 name: "photo",
                 kind: .photo,
+                // A full-screen photo is the wallpaper background; particles
+                // are added to Floating by the layered writer below.
                 view: .background,
                 assetName: "wallpaper.png",
                 centerX: 195,
@@ -250,101 +252,7 @@ enum TendiesBuilder {
         }
     }
 
-    // MARK: - layered photo / particle document
-
-    private static let layeredStateBlocks = """
-      <scriptComponents/>
-      <states>
-        <LKState name="Locked">
-          <elements/>
-        </LKState>
-        <LKState name="Unlock">
-          <elements/>
-        </LKState>
-        <LKState name="Sleep">
-          <elements/>
-        </LKState>
-      </states>
-      <stateTransitions>
-        <LKStateTransition fromState="*" toState="Unlock"><elements/></LKStateTransition>
-        <LKStateTransition fromState="Unlock" toState="*"><elements/></LKStateTransition>
-        <LKStateTransition fromState="*" toState="Locked"><elements/></LKStateTransition>
-        <LKStateTransition fromState="Locked" toState="*"><elements/></LKStateTransition>
-        <LKStateTransition fromState="*" toState="Sleep"><elements/></LKStateTransition>
-        <LKStateTransition fromState="Sleep" toState="*"><elements/></LKStateTransition>
-      </stateTransitions>
-    """
-
-    /// Minimal CA index used by the working image-in-Floating wallpapers. The
-    /// CAPlayground index carries editor-only guides and a manifest entry that
-    /// are not needed at render time.
-    private static let layeredIndex = """
-    <?xml version="1.0" encoding="UTF-8"?>
-    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-    <plist version="1.0">
-    <dict>
-    \t<key>rootDocument</key>
-    \t<string>main.caml</string>
-    </dict>
-    </plist>
-    """
-
-    /// A full-screen photo is a normal sublayer of the Background root, the
-    /// same shape CAPlayground writes for an image layer. Keep the root layer's
-    /// <contents> empty, as every working sample does. The root stays unflipped
-    /// so CAML y grows downward, like UIKit and CAPlayground.
-    private static func layeredBackgroundMain(hasPhoto: Bool) -> String {
-        var photoLayer = ""
-        if hasPhoto {
-            photoLayer = """
-                  <CALayer name="Photo" bounds="0 0 390 844" position="195 422" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" contentsFormat="RGBA8" cornerCurve="circular">
-                    <contents>
-                      <CGImage src="assets/wallpaper.png"/>
-                    </contents>
-                  </CALayer>
-
-            """
-        }
-
-        return """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" geometryFlipped="0" hidden="0" name="Root Layer" position="195 422" speed="1">
-            <backgroundColor value="0 0 0"/>
-            <sublayers>
-        \(photoLayer)    </sublayers>
-            <scriptObject relativePath="/assets/Root_Layer.js" src="assets/Root_Layer.js"/>
-        \(layeredStateBlocks)
-          </CALayer>
-        </caml>
-        """
-    }
-
-    /// Particles live in Floating, above the photo. The root is unflipped, and
-    /// the planner already works in top-down coordinates, so no y conversion.
-    private static func layeredFloatingMain(
-        sprite: UIImage?,
-        settings: ParticleSettings?
-    ) -> String {
-        var particleLayers = ""
-        if let sprite, let settings {
-            let plans = ParticlePlanner.plans(sprite: sprite, settings: settings, canvas: CGSize(width: 390, height: 844))
-            for (index, plan) in plans.enumerated() {
-                particleLayers += particleLayerXML(plan, index: index)
-            }
-        }
-
-        return """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
-          <CALayer id="1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" hidden="0" name="Root Layer" position="195 422">
-            <sublayers>
-        \(particleLayers)    </sublayers>
-        \(layeredStateBlocks)
-          </CALayer>
-        </caml>
-        """
-    }
+    // MARK: - particle layers
 
     private static func particleLayerXML(
         _ plan: ParticlePlan,
