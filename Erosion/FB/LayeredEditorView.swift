@@ -172,7 +172,7 @@ struct LayeredProjectsView: View {
                 return image
             }
         }
-        return nil
+        return store.image(for: project, assetName: project.particleSpriteName)
     }
 }
 
@@ -185,6 +185,7 @@ struct LayeredEditorView: View {
     @State private var selectedID: UUID?
     @State private var photoItem: PhotosPickerItem?
     @State private var gifItem: PhotosPickerItem?
+    @State private var particleItem: PhotosPickerItem?
     @State private var isBuilding = false
 
     init(project: FBLayeredProject) {
@@ -199,6 +200,7 @@ struct LayeredEditorView: View {
                 statePicker
                 projectCard
                 addRow
+                particlesCard
                 layerStrip
 
                 if let layer = selectedLayer {
@@ -260,6 +262,29 @@ struct LayeredEditorView: View {
                 }
             }
         }
+        .onChange(of: particleItem) { _, item in
+            guard let item else { return }
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    await MainActor.run { particleItem = nil }
+                    return
+                }
+                await MainActor.run {
+                    defer { particleItem = nil }
+                    guard let name = store.importParticle(data: data, into: project) else {
+                        Alertinator.shared.alert(
+                            title: "particle failed",
+                            body: store.lastError ?? "that particle image could not be added."
+                        )
+                        return
+                    }
+                    if project.particleSettings == nil {
+                        project.particleSettings = ParticleSettings()
+                    }
+                    project.particleSpriteName = name
+                }
+            }
+        }
     }
 
     private var canvasCard: some View {
@@ -268,6 +293,8 @@ struct LayeredEditorView: View {
             state: previewState,
             selectedID: selectedID,
             store: store,
+            particleImage: store.image(for: project, assetName: project.particleSpriteName),
+            particleSettings: project.particleSettings ?? ParticleSettings(),
             onSelect: { selectedID = $0 },
             onMove: { id, center in
                 guard let index = project.layers.firstIndex(where: { $0.id == id }) else { return }
@@ -356,6 +383,114 @@ struct LayeredEditorView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(FBTheme.accent.opacity(0.18), lineWidth: 1)
         }
+    }
+
+    private var particlesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                FBLabel(title: "particles", symbol: "sparkles")
+                Spacer()
+                if project.particleSpriteName != nil {
+                    Button {
+                        project.particleSpriteName = nil
+                    } label: {
+                        Text("remove")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(FBTheme.accentSoft)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(FBTheme.bgLift, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            PhotosPicker(selection: $particleItem, matching: .images) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                    Text(project.particleSpriteName == nil ? "pick a particle png" : "change particle")
+                }
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(FBTheme.bgLift, in: Capsule())
+                .foregroundStyle(FBTheme.cream)
+                .overlay {
+                    Capsule().strokeBorder(FBTheme.accent.opacity(0.25), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if let sprite = store.image(for: project, assetName: project.particleSpriteName) {
+                ParticleLayerPreview(
+                    image: sprite,
+                    settings: project.particleSettings ?? ParticleSettings()
+                )
+                .frame(height: 150)
+                .background(project.background.swiftUIColor)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(FBTheme.accent.opacity(0.18), lineWidth: 1)
+                }
+
+                ParticleDirectionPicker(direction: particleDirectionBinding)
+                ParticleSliderRow(
+                    title: "speed",
+                    value: particleBinding(\.speed),
+                    range: 40...220,
+                    suffix: "pt/s"
+                )
+                ParticleSliderRow(
+                    title: "size",
+                    value: particleBinding(\.size),
+                    range: 0.15...1.1,
+                    suffix: "x",
+                    decimals: 2
+                )
+                ParticleSliderRow(
+                    title: "spread",
+                    value: particleBinding(\.spreadDegrees),
+                    range: 0...120,
+                    suffix: "°"
+                )
+                ParticleSliderRow(
+                    title: "count",
+                    value: particleBinding(\.count),
+                    range: 8...80
+                )
+
+                Text("particles are written into the FLOATING view above the photo and below the foreground layers, same as the photo editor.")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(FBTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .fbCard()
+    }
+
+    private var particleDirectionBinding: Binding<ParticleDirection> {
+        Binding(
+            get: { (project.particleSettings ?? ParticleSettings()).direction },
+            set: { newValue in
+                var settings = project.particleSettings ?? ParticleSettings()
+                settings.direction = newValue
+                project.particleSettings = settings
+            }
+        )
+    }
+
+    private func particleBinding(
+        _ keyPath: WritableKeyPath<ParticleSettings, Double>
+    ) -> Binding<Double> {
+        Binding(
+            get: { (project.particleSettings ?? ParticleSettings())[keyPath: keyPath] },
+            set: { newValue in
+                var settings = project.particleSettings ?? ParticleSettings()
+                settings[keyPath: keyPath] = newValue
+                project.particleSettings = settings
+            }
+        )
     }
 
     @ViewBuilder
@@ -802,13 +937,15 @@ struct LayeredEditorView: View {
     }
 
     private func build() {
-        guard !project.layers.isEmpty, !isBuilding else { return }
+        guard (!project.layers.isEmpty || project.particleSpriteName != nil), !isBuilding else { return }
         isBuilding = true
-        FBHUD.shared.begin("building layered wallpaper", lines: [
-            "writing \(project.layers.count) layer\(project.layers.count == 1 ? "" : "s")",
-            "syncing lock / home / aod states",
-            "validating .tendies archive"
-        ])
+        var lines = ["writing \(project.layers.count) layer\(project.layers.count == 1 ? "" : "s")"]
+        if project.particleSpriteName != nil {
+            lines.append("plotting \(Int((project.particleSettings ?? ParticleSettings()).count.rounded())) particle layers")
+        }
+        lines.append("syncing lock / home / aod states")
+        lines.append("validating .tendies archive")
+        FBHUD.shared.begin("building layered wallpaper", lines: lines)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             defer { isBuilding = false }
@@ -826,6 +963,7 @@ struct LayeredEditorView: View {
                 Haptic.shared.play(.soft)
                 FBHUD.shared.complete(lines: [
                     "[ok] \(project.layers.count) layers rendered",
+                    project.particleSpriteName != nil ? "[ok] particles rendered" : "[ok] no particles",
                     "[ok] available in the wallpapers tab"
                 ], acceptLabel: "nice") {
                     Alertinator.shared.alert(
@@ -849,6 +987,8 @@ private struct LayerCanvasView: View {
     let state: FBLayerState
     let selectedID: UUID?
     let store: LayeredProjectStore
+    let particleImage: UIImage?
+    let particleSettings: ParticleSettings
     let onSelect: (UUID) -> Void
     let onMove: (UUID, CGPoint) -> Void
 
@@ -909,6 +1049,11 @@ private struct LayerCanvasView: View {
                             .position(x: center.x * scale, y: center.y * scale)
                             .allowsHitTesting(false)
                     }
+                }
+
+                if let particleImage {
+                    ParticleLayerPreview(image: particleImage, settings: particleSettings)
+                        .allowsHitTesting(false)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)

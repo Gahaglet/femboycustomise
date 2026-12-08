@@ -11,7 +11,7 @@
 
 import UIKit
 
-enum ParticleDirection: String, CaseIterable, Identifiable {
+enum ParticleDirection: String, CaseIterable, Identifiable, Codable, Hashable {
     case top
     case diagonalLeft
     case diagonalRight
@@ -44,7 +44,7 @@ enum ParticleDirection: String, CaseIterable, Identifiable {
     }
 }
 
-struct ParticleSettings {
+struct ParticleSettings: Codable, Hashable {
     var direction: ParticleDirection = .top
     var speed: Double = 95
     var size: Double = 0.45

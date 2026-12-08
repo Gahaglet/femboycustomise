@@ -247,6 +247,12 @@ struct FBLayeredProject: Identifiable, Codable, Hashable {
     var background: FBColor = .nearBlack
     var layers: [FBLayer] = []
 
+    /// Optional live particle sprite stored in the project assets folder.
+    /// Both fields are optional so project.json files written before particles
+    /// were added still decode.
+    var particleSpriteName: String? = nil
+    var particleSettings: ParticleSettings? = nil
+
     var layerSummary: String {
         let photos = layers.filter { $0.kind == .photo }.count
         let gifs = layers.filter { $0.kind == .gif }.count
@@ -255,6 +261,7 @@ struct FBLayeredProject: Identifiable, Codable, Hashable {
         if photos > 0 { parts.append("\(photos) photo\(photos == 1 ? "" : "s")") }
         if gifs > 0 { parts.append("\(gifs) gif\(gifs == 1 ? "" : "s")") }
         if shapes > 0 { parts.append("\(shapes) shape\(shapes == 1 ? "" : "s")") }
+        if particleSpriteName != nil { parts.append("particles") }
         return parts.isEmpty ? "empty canvas" : parts.joined(separator: " + ")
     }
 }
@@ -335,6 +342,29 @@ final class LayeredProjectStore: ObservableObject {
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
         imageCache.setObject(image, forKey: key)
         return image
+    }
+
+    @discardableResult
+    func importParticle(data: Data, into project: FBLayeredProject) -> String? {
+        guard let image = UIImage(data: data) else {
+            lastError = "that particle image could not be decoded."
+            return nil
+        }
+        let prepared = ParticlePlanner.prepare(image)
+        guard let png = prepared.pngData() else {
+            lastError = "the particle image could not be encoded."
+            return nil
+        }
+        let name = "particle-\(UUID().uuidString).png"
+        let assets = assetsURL(for: project)
+        try? fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        do {
+            try png.write(to: assets.appendingPathComponent(name), options: .atomic)
+        } catch {
+            lastError = "the particle image could not be saved: \(error.localizedDescription)"
+            return nil
+        }
+        return name
     }
 
     @discardableResult

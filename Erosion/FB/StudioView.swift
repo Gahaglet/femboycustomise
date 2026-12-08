@@ -639,6 +639,8 @@ struct StaticEditorView: View {
     @State private var offsetX: CGFloat = 0
     @State private var offsetY: CGFloat = 0
     @State private var isSaving = false
+    @State private var isOpeningLayers = false
+    @State private var layeredProject: FBLayeredProject?
 
     @State private var particlesOn = false
     @State private var particleItem: PhotosPickerItem?
@@ -683,6 +685,8 @@ struct StaticEditorView: View {
                         Capsule().strokeBorder(FBTheme.accent.opacity(0.3), lineWidth: 1)
                     }
                 }
+
+                layersCard
 
                 VStack(alignment: .leading, spacing: 12) {
                     FBLabel(title: "edit", symbol: "slider.horizontal.3")
@@ -789,6 +793,9 @@ struct StaticEditorView: View {
         .background(FBTheme.background)
         .navigationTitle("editor")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $layeredProject) { project in
+            LayeredEditorView(project: project)
+        }
         .onChange(of: pickedItem) { _, newItem in
             guard let newItem else { return }
             Task {
@@ -831,6 +838,140 @@ struct StaticEditorView: View {
             }
             Slider(value: value, in: range)
                 .tint(FBTheme.accent)
+        }
+    }
+
+    private var layersCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 8) {
+                FBLabel(title: "layers", symbol: "square.3.layers.3d")
+                Spacer()
+                NavigationLink(destination: LayeredProjectsView()) {
+                    Text("all projects")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(FBTheme.accentSoft)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(FBTheme.bgLift, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text("continue this photo as a layered project: add gifs and shapes, move layers between background, floating and foreground, and give lock, home and aod their own look. particles come along.")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(FBTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                openInLayers()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.3.layers.3d")
+                    Text(isOpeningLayers ? "opening layers..." : "open photo in layers")
+                }
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(FBTheme.card, in: Capsule())
+                .foregroundStyle(FBTheme.cream)
+                .overlay {
+                    Capsule().strokeBorder(FBTheme.accent.opacity(0.3), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(isOpeningLayers)
+        }
+        .fbCard()
+    }
+
+    private func openInLayers() {
+        guard let image else {
+            Alertinator.shared.alert(
+                title: "pick a photo first",
+                body: "the layer editor needs the photo that this wallpaper starts from."
+            )
+            return
+        }
+        if particlesOn && particleImage == nil {
+            Alertinator.shared.alert(
+                title: "pick a particle png",
+                body: "particles are switched on, but there is no sprite yet. choose a transparent png or turn particles off."
+            )
+            return
+        }
+        guard !isOpeningLayers else { return }
+
+        isOpeningLayers = true
+        FBHUD.shared.begin("opening photo in layers", lines: [
+            "flattening the photo at 3x",
+            particlesOn ? "carrying particle settings over" : "no particles",
+            "creating a layered project"
+        ])
+
+        let canvas = StaticWallpaperCanvas(
+            image: image,
+            caption: caption,
+            style: style,
+            zoom: zoom,
+            offsetX: offsetX,
+            offsetY: offsetY,
+            width: 393,
+            height: 852
+        )
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            defer { isOpeningLayers = false }
+            let renderer = ImageRenderer(content: canvas)
+            renderer.scale = 3.0
+            guard let rendered = renderer.uiImage, let data = rendered.pngData() else {
+                let message = "the photo could not be converted to a layer image."
+                FBHUD.shared.fail(message) {
+                    Alertinator.shared.alert(title: "layers failed", body: message)
+                }
+                return
+            }
+
+            let store = LayeredProjectStore.shared
+            let projectName = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            var project = store.create(name: projectName.isEmpty ? "photo layers" : projectName)
+
+            guard let imported = store.importPhoto(data: data, into: project) else {
+                store.delete(project)
+                let message = store.lastError ?? "the photo could not be added to the project."
+                FBHUD.shared.fail(message) {
+                    Alertinator.shared.alert(title: "layers failed", body: message)
+                }
+                return
+            }
+
+            project.layers = [
+                FBLayer(
+                    name: "photo",
+                    kind: .photo,
+                    view: .background,
+                    assetName: imported.name,
+                    centerX: 195,
+                    centerY: 422,
+                    width: 390,
+                    height: 844
+                )
+            ]
+
+            if particlesOn, let particleImage, let png = particleImage.pngData(),
+               let particleName = store.importParticle(data: png, into: project) {
+                project.particleSpriteName = particleName
+                project.particleSettings = particleSettings
+            }
+
+            store.save(project)
+            Haptic.shared.play(.soft)
+            FBHUD.shared.complete(lines: [
+                "[ok] photo layer ready",
+                project.particleSpriteName != nil ? "[ok] particles ready" : "[ok] no particles",
+                "[ok] layer editor ready"
+            ], acceptLabel: "open layers") {
+                layeredProject = project
+            }
         }
     }
 

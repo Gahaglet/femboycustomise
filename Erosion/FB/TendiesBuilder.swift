@@ -615,7 +615,19 @@ enum TendiesBuilder {
         particleSprite: UIImage? = nil,
         particleSettings: ParticleSettings? = nil
     ) throws -> URL {
-        let hasParticles = particleSprite != nil && particleSettings != nil
+        // The photo editor passes particles directly. The layers editor stores
+        // them in the project, so load that sprite from the project assets when
+        // no explicit sprite was handed in.
+        var sprite = particleSprite
+        var settings = particleSettings
+        if sprite == nil, let spriteName = project.particleSpriteName {
+            let spriteURL = assetsFolder.appendingPathComponent(spriteName)
+            if let image = UIImage(contentsOfFile: spriteURL.path) {
+                sprite = image
+                settings = project.particleSettings ?? ParticleSettings()
+            }
+        }
+        let hasParticles = sprite != nil && settings != nil
         guard !project.layers.isEmpty || hasParticles else { throw TendiesBuilderError.emptyImage }
 
         let work = try makeWorkFolder()
@@ -639,15 +651,15 @@ enum TendiesBuilder {
             try writeLayeredAssets(for: layers, to: ca, source: assetsFolder)
 
             var extraSublayers = ""
-            if view == .floating, let particleSprite, let particleSettings, particleSprite.size != .zero {
-                let prepared = ParticlePlanner.prepare(particleSprite)
+            if view == .floating, let sprite, let settings, sprite.size != .zero {
+                let prepared = ParticlePlanner.prepare(sprite)
                 if let spritePNG = prepared.pngData() {
                     try spritePNG.write(
                         to: ca.appendingPathComponent("assets", isDirectory: true)
                             .appendingPathComponent("particle.png"),
                         options: .atomic
                     )
-                    extraSublayers = layeredParticleXML(sprite: prepared, settings: particleSettings)
+                    extraSublayers = layeredParticleXML(sprite: prepared, settings: settings)
                 }
             }
 
