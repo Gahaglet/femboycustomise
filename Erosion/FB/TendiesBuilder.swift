@@ -747,6 +747,300 @@ enum TendiesBuilder {
         }
     }
 
+    // MARK: - native layered projects
+
+    /// Builds a LayeredAnimation wallpaper from the in-app layer editor. Every
+    /// view keeps the template's index.xml and asset manifest; only main.caml
+    /// and the assets are replaced. Photos, GIF frames and shapes are written as
+    /// normal CALayer sublayers, and per-state values become LKStateSetValue
+    /// entries for Locked / Unlock / Sleep.
+    static func build(
+        layeredProject project: FBLayeredProject,
+        assetsFolder: URL,
+        name: String
+    ) throws -> URL {
+        guard !project.layers.isEmpty else { throw TendiesBuilderError.emptyImage }
+
+        let work = try makeWorkFolder()
+        let root = work.appendingPathComponent("payload", isDirectory: true)
+        let wallpaper = try extractTemplate(gyro: false, to: root)
+
+        guard let background = findCA(in: wallpaper, containing: "background"),
+              let floating = findCA(in: wallpaper, containing: "floating"),
+              let foreground = findCA(in: wallpaper, containing: "foreground") else {
+            throw TendiesBuilderError.brokenTemplate
+        }
+
+        let views: [(FBLayerView, URL)] = [
+            (.background, background),
+            (.floating, floating),
+            (.foreground, foreground)
+        ]
+
+        for (view, ca) in views {
+            let layers = project.layers.filter { $0.view == view }
+            try writeLayeredAssets(for: layers, to: ca, source: assetsFolder)
+            let xml = layeredDocument(
+                view: view,
+                layers: layers,
+                background: project.background
+            )
+            try xml.write(
+                to: ca.appendingPathComponent("main.caml"),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+
+        try updateWallpaperPlist(in: root, name: name)
+        try validatePackage(in: root)
+        try writeLicense(in: root)
+        return try zipRoot(root, name: name)
+    }
+
+    private static func writeLayeredAssets(
+        for layers: [FBLayer],
+        to ca: URL,
+        source: URL
+    ) throws {
+        let assets = ca.appendingPathComponent("assets", isDirectory: true)
+        try? fm.removeItem(at: assets)
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+
+        for layer in layers {
+            switch layer.kind {
+            case .shape:
+                continue
+            case .photo:
+                guard let asset = layer.assetName else {
+                    throw TendiesBuilderError.invalidPackage("a photo layer has no file.")
+                }
+                try copyLayeredAsset(named: asset, from: source, to: assets)
+            case .gif:
+                guard let prefix = layer.assetName, layer.frameCount > 0 else {
+                    throw TendiesBuilderError.invalidPackage("a gif layer has no frames.")
+                }
+                for index in 0..<layer.frameCount {
+                    try copyLayeredAsset(named: "\(prefix)-\(index).png", from: source, to: assets)
+                }
+            }
+        }
+    }
+
+    private static func copyLayeredAsset(named name: String, from source: URL, to assets: URL) throws {
+        let sourceURL = source.appendingPathComponent(name)
+        guard fm.fileExists(atPath: sourceURL.path) else {
+            throw TendiesBuilderError.invalidPackage("\(name) is missing from the project.")
+        }
+        let destination = assets.appendingPathComponent(name)
+        if !fm.fileExists(atPath: destination.path) {
+            try fm.copyItem(at: sourceURL, to: destination)
+        }
+    }
+
+    private static func layeredDocument(
+        view: FBLayerView,
+        layers: [FBLayer],
+        background: FBColor
+    ) -> String {
+        let sublayers = layers.map { layeredLayerXML($0) }.joined(separator: "\n")
+        let backgroundColor: String
+        if view == .background {
+            backgroundColor = """
+                    <backgroundColor value="\(background.camlValue)" opacity="\(num(background.alpha))"/>
+            """
+        } else {
+            backgroundColor = ""
+        }
+
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+          <CALayer id="#1" allowsEdgeAntialiasing="1" allowsGroupOpacity="1" bounds="0 0 390 844" contentsFormat="RGBA8" cornerCurve="circular" geometryFlipped="0" hidden="0" name="Root Layer" position="195 422" speed="1">
+        \(backgroundColor)
+            <sublayers>
+        \(sublayers)
+            </sublayers>
+        \(layeredStateBlocks(for: layers))
+          </CALayer>
+        </caml>
+        """
+    }
+
+    private static func layeredLayerXML(_ layer: FBLayer) -> String {
+        let id = layeredNodeID(layer)
+        let radius = layer.effectiveCornerRadius
+        var attributes = [
+            "id=\"\(id)\"",
+            "name=\"\(xmlEscaped(layer.name))\"",
+            "bounds=\"0 0 \(num(layer.width)) \(num(layer.height))\"",
+            "position=\"\(num(layer.centerX)) \(num(layer.centerY))\"",
+            "opacity=\"\(num(layer.opacity))\"",
+            "hidden=\"0\"",
+            "allowsEdgeAntialiasing=\"1\"",
+            "allowsGroupOpacity=\"1\"",
+            "contentsFormat=\"RGBA8\"",
+            "cornerCurve=\"circular\""
+        ]
+        if radius > 0 {
+            attributes.append("cornerRadius=\"\(num(radius))\"")
+            attributes.append("masksToBounds=\"1\"")
+        }
+        if layer.borderWidth > 0 {
+            attributes.append("borderWidth=\"\(num(layer.borderWidth))\"")
+        }
+        if layer.rotation != 0 {
+            attributes.append("transform.rotation.z=\"\(num(layer.rotation * .pi / 180))\"")
+            attributes.append("transform=\"rotate(\(num(layer.rotation))deg)\"")
+        }
+
+        var body: String
+        switch layer.kind {
+        case .shape:
+            body = "<backgroundColor value=\"\(layer.fill.camlValue)\" opacity=\"\(num(layer.fill.alpha))\"/>"
+        case .photo:
+            if let asset = layer.assetName {
+                body = """
+                <contents>
+                  <CGImage src="assets/\(xmlEscaped(asset))"/>
+                </contents>
+                """
+            } else {
+                body = ""
+            }
+        case .gif:
+            if let prefix = layer.assetName, layer.frameCount > 0 {
+                let frames = (0..<layer.frameCount)
+                    .map { "<CGImage src=\"assets/\(xmlEscaped(prefix))-\($0).png\"/>" }
+                    .joined(separator: "\n")
+                let duration = Double(layer.frameCount) / max(layer.fps, 1)
+                body = """
+                <contents type="CGImage" src="assets/\(xmlEscaped(prefix))-0.png"/>
+                <animations>
+                  <animation type="CAKeyframeAnimation" keyPath="contents" beginTime="1e-100" duration="\(num(duration))" removedOnCompletion="0" repeatCount="inf" repeatDuration="0" speed="1" timeOffset="0" autoreverses="0" calculationMode="discrete">
+                    <values>
+                \(frames)
+                    </values>
+                  </animation>
+                </animations>
+                """
+            } else {
+                body = ""
+            }
+        }
+
+        if layer.borderWidth > 0 {
+            body += "\n<borderColor value=\"\(layer.borderColor.camlValue)\" opacity=\"\(num(layer.borderColor.alpha))\"/>"
+        }
+
+        return """
+        <CALayer \(attributes.joined(separator: " "))>
+        \(body)
+        </CALayer>
+        """
+    }
+
+    private static func layeredStateBlocks(for layers: [FBLayer]) -> String {
+        var buckets: [String: [String]] = [:]
+        for state in FBLayerState.allCases {
+            buckets[state.rawValue] = []
+        }
+
+        for layer in layers {
+            let values = FBLayerState.allCases.map { ($0, layer.stateValues($0)) }
+            let hasOpacity = values.contains { $0.1.hasOpacityOverride }
+            let hasX = values.contains { $0.1.offsetX != 0 }
+            let hasY = values.contains { $0.1.offsetY != 0 }
+            let hasScale = values.contains { $0.1.hasScaleOverride }
+            let hasRotation = values.contains { $0.1.hasRotationOverride }
+            guard hasOpacity || hasX || hasY || hasScale || hasRotation else { continue }
+
+            for (state, stateValues) in values {
+                var elements: [String] = []
+                if hasOpacity {
+                    let value = stateValues.hidden ? 0 : (stateValues.opacity ?? layer.opacity)
+                    elements.append(layeredStateValue(layer, keyPath: "opacity", type: "real", value: num(value)))
+                }
+                if hasX {
+                    elements.append(layeredStateValue(
+                        layer,
+                        keyPath: "position.x",
+                        type: "integer",
+                        value: String(Int((layer.centerX + stateValues.offsetX).rounded()))
+                    ))
+                }
+                if hasY {
+                    elements.append(layeredStateValue(
+                        layer,
+                        keyPath: "position.y",
+                        type: "integer",
+                        value: String(Int((layer.centerY + stateValues.offsetY).rounded()))
+                    ))
+                }
+                if hasScale {
+                    elements.append(layeredStateValue(
+                        layer,
+                        keyPath: "transform.scale.xy",
+                        type: "real",
+                        value: num(stateValues.scale)
+                    ))
+                }
+                if hasRotation {
+                    let radians = (layer.rotation + stateValues.rotation) * .pi / 180
+                    elements.append(layeredStateValue(
+                        layer,
+                        keyPath: "transform.rotation.z",
+                        type: "real",
+                        value: num(radians)
+                    ))
+                }
+                buckets[state.rawValue, default: []].append(contentsOf: elements)
+            }
+        }
+
+        var statesXML = "  <scriptComponents/>\n  <states>\n"
+        for state in FBLayerState.allCases {
+            statesXML += "    <LKState name=\"\(state.rawValue)\">\n      <elements>\n"
+            for element in buckets[state.rawValue] ?? [] {
+                statesXML += "        \(element)\n"
+            }
+            statesXML += "      </elements>\n    </LKState>\n"
+        }
+        statesXML += """
+          </states>
+          <stateTransitions>
+            <LKStateTransition fromState="*" toState="Unlock"><elements/></LKStateTransition>
+            <LKStateTransition fromState="Unlock" toState="*"><elements/></LKStateTransition>
+            <LKStateTransition fromState="*" toState="Locked"><elements/></LKStateTransition>
+            <LKStateTransition fromState="Locked" toState="*"><elements/></LKStateTransition>
+            <LKStateTransition fromState="*" toState="Sleep"><elements/></LKStateTransition>
+            <LKStateTransition fromState="Sleep" toState="*"><elements/></LKStateTransition>
+          </stateTransitions>
+        """
+        return statesXML
+    }
+
+    private static func layeredStateValue(
+        _ layer: FBLayer,
+        keyPath: String,
+        type: String,
+        value: String
+    ) -> String {
+        "<LKStateSetValue targetId=\"\(layeredNodeID(layer))\" keyPath=\"\(keyPath)\"><value type=\"\(type)\" value=\"\(value)\"/></LKStateSetValue>"
+    }
+
+    private static func layeredNodeID(_ layer: FBLayer) -> String {
+        "l" + layer.id.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    private static func xmlEscaped(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
     private static func writeLicense(in root: URL) throws {
         let license = """
         Generated with femboycustomise.

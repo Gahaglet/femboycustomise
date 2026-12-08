@@ -141,6 +141,9 @@ final class PBHandler {
             case "com.apple.posterkit.provider.descriptor.identifier":
                 try? String(id).data(using: .utf8)?.write(to: url)
             case "com.apple.posterkit.provider.contents.userInfo":
+                // Merge instead of replacing the dictionary: the template's
+                // userInfo also carries posterEnvironmentOverrides, and
+                // dropping unknown keys can make PosterBoard ignore the poster.
                 var values: [String: Any] = ["wallpaperRepresentingIdentifier": String(id)]
                 if let wallpaperName {
                     values["wallpaperRepresentingFileName"] = wallpaperName

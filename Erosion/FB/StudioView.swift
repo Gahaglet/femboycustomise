@@ -21,13 +21,18 @@ struct StudioView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    private let actionColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     header
 
-                    HStack(spacing: 10) {
+                    LazyVGrid(columns: actionColumns, spacing: 10) {
                         Button {
                             showImporter = true
                         } label: {
@@ -35,6 +40,15 @@ struct StudioView: View {
                                 title: "import .ca",
                                 subtitle: "ca project",
                                 symbol: "square.and.arrow.down.fill"
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink(destination: LayeredProjectsView()) {
+                            studioAction(
+                                title: "layers",
+                                subtitle: "lock, home, aod",
+                                symbol: "square.3.layers.3d"
                             )
                         }
                         .buttonStyle(.plain)
@@ -84,7 +98,7 @@ struct StudioView: View {
                         }
                     }
 
-                    Text("imported .ca projects keep their original CoreAnimation layers when applied. photo flattens a design and can add live particles on top; particles builds a sprite-only moving wallpaper.")
+                    Text("imported .ca projects keep their original CoreAnimation layers when applied. photo flattens a design and can add live particles on top; particles builds a sprite-only moving wallpaper. layers builds a wallpaper from photos, gifs and shapes, with its own lock, home and always-on look.")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(FBTheme.muted)
                         .multilineTextAlignment(.center)
