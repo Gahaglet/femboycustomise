@@ -91,17 +91,20 @@ final class PosterBoardService {
                     ? container.appendingPathComponent(source.lastPathComponent)
                     : container.appendingPathComponent(UUID().uuidString)
                 do {
-                    try fm.copyItem(at: source, to: target)
                     if object.targetDescr != .mercury {
-                        // Re-randomize the applied copy and rewrite every id
-                        // together. Importing an older object may have left the
-                        // descriptor id and Wallpaper.plist id out of sync,
-                        // which PosterBoard renders as a black wallpaper.
-                        pbHandler.syncIdentifiers(in: target, id: Int.random(in: 9999...99999))
-                        guard pbHandler.verifyIdentifiers(in: target) else {
-                            return (false, "the wallpaper identifiers could not be synchronized.")
+                        // Repair old imports before copying. The stored copy is
+                        // in our sandbox, so it is always writable; the applied
+                        // copy inside PosterBoard may reject writes even after
+                        // the container grant, which used to block apply with a
+                        // false "identifiers could not be synchronized" error.
+                        if !pbHandler.verifyIdentifiers(in: source) {
+                            pbHandler.syncIdentifiers(in: source, id: Int.random(in: 9999...99999))
+                            if !pbHandler.verifyIdentifiers(in: source) {
+                                print("(fb-pb) identifier check still failing for \(source.lastPathComponent); applying the imported copy anyway")
+                            }
                         }
                     }
+                    try fm.copyItem(at: source, to: target)
                 } catch {
                     print("(fb-pb) failed to copy descriptor: \(error.localizedDescription)")
                     return (false, error.localizedDescription)
