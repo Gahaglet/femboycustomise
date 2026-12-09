@@ -116,41 +116,79 @@ final class PBHandler {
         return values.isDirectory == true
     }
 
-    /// The descriptor id is the only value that has to be unique. The wallpaper
-    /// package keeps the template's internal id (7400) together with its 7400.*
-    /// CA folder names and suggestion metadata. Rewriting Wallpaper.plist ids
-    /// while leaving those names untouched made the package inconsistent and
-    /// PosterBoard rendered a black wallpaper.
+    /// PosterBoard pairs a descriptor with its wallpaper through three values:
+    /// `descriptor.identifier`, `userInfo.wallpaperRepresentingIdentifier` and
+    /// the top-level `Wallpaper.plist` identifier. All three must carry the
+    /// same value. The nested asset identifier and the `<id>.<family>_<plane>`
+    /// `.ca` folder names are a separate id space and must stay untouched:
+    /// Goldennugget's working import path randomizes only the three pairing
+    /// fields, and its tests assert the nested asset id is not rewritten.
+    ///
+    /// Rewriting only the descriptor and userInfo leaves `Wallpaper.plist` at
+    /// the template id. PosterBoard then cannot pair the two and renders an
+    /// empty black wallpaper.
     private func randomizeWPIds(_ descrURL: URL) {
-        let id = Int.random(in: 9999...99999)
+        let id = String(Int.random(in: 9999...99999))
+        syncIdentifiers(in: descrURL, id: id)
+        print("(pb) set descriptor, userInfo and wallpaper id to \(id) in \(descrURL.lastPathComponent)")
+    }
+
+    /// Writes the same id to the three fields PosterBoard compares. The nested
+    /// asset identifier, the `.wallpaper` folder name and the `.ca` folder
+    /// names are deliberately left alone; they are resolved from
+    /// `Wallpaper.plist`'s animation file names instead.
+    private func syncIdentifiers(in descrURL: URL, id: String) {
         let files = allFiles(in: descrURL)
-        let wallpaperName = files
-            .first(where: { $0.lastPathComponent == "Wallpaper.plist" })?
-            .deletingLastPathComponent().lastPathComponent
+        ensureDescriptorIdentifier(in: descrURL, id: id, files: files)
 
         for url in files {
             switch url.lastPathComponent {
             case "com.apple.posterkit.provider.descriptor.identifier":
-                try? String(id).data(using: .utf8)?.write(to: url)
+                try? id.data(using: .utf8)?.write(to: url)
             case "com.apple.posterkit.provider.contents.userInfo":
                 // Merge instead of replacing the dictionary: userInfo also
-                // carries posterEnvironmentOverrides.
-                var values: [String: Any] = ["wallpaperRepresentingIdentifier": String(id)]
-                if let wallpaperName {
-                    values["wallpaperRepresentingFileName"] = wallpaperName
-                }
-                setPlistValuesAndWrite(url, values: values)
+                // carries posterEnvironmentOverrides and the representation
+                // file name. Only the identifier is ours to change.
+                setPlistValuesAndWrite(url, values: ["wallpaperRepresentingIdentifier": id])
+            case "Wallpaper.plist":
+                setPlistValuesAndWrite(url, values: ["identifier": Int(id) ?? id])
             default:
                 continue
             }
         }
-
-        print("(pb) randomized descriptor id to \(id) in \(descrURL.lastPathComponent)")
     }
 
-    /// Repairs packages built by 0.2.3 - 0.3.1, where Wallpaper.plist ids were
-    /// randomized but the 7400.* folder and file names were left alone. Resets
-    /// the wallpaper id and every asset id to the common folder prefix.
+    /// Third-party `.tendies` sometimes ship without the descriptor sidecar.
+    /// PosterKit then invents an id that disagrees with userInfo and
+    /// `Wallpaper.plist`, so stamp one before the other two are written.
+    private func ensureDescriptorIdentifier(in descrURL: URL, id: String, files: [URL]) {
+        guard !files.contains(where: { $0.lastPathComponent == "com.apple.posterkit.provider.descriptor.identifier" }),
+              let descriptorRoot = files
+                .first(where: { $0.lastPathComponent == "Wallpaper.plist" })
+                .flatMap({ descriptorRoot(for: $0, inside: descrURL) }) else { return }
+        try? id.data(using: .utf8)?.write(
+            to: descriptorRoot.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+        )
+    }
+
+    private func descriptorRoot(for wallpaperPlist: URL, inside descrURL: URL) -> URL? {
+        let stop = descrURL.standardizedFileURL.path
+        var directory = wallpaperPlist.deletingLastPathComponent().standardizedFileURL
+        while directory.path == stop || directory.path.hasPrefix(stop + "/") {
+            if fm.fileExists(atPath: directory.appendingPathComponent("versions").path) {
+                return directory
+            }
+            directory.deleteLastPathComponent()
+        }
+        return nil
+    }
+
+    /// Repairs packages built before 0.3.5. Those copies may have only one or
+    /// two of the three pairing fields rewritten, or a randomized nested asset
+    /// identifier that no longer matches the `7400.*` CA folders. Re-aligns
+    /// the three pairing fields to the existing descriptor id (falling back to
+    /// the folder prefix), then restores every nested asset id to the folder
+    /// prefix so `backgroundAnimationFileName` keeps resolving.
     func repairLegacyWallpaperIdentifiers(in descrURL: URL) {
         let files = allFiles(in: descrURL)
         guard let plistURL = files.first(where: { $0.lastPathComponent == "Wallpaper.plist" }),
@@ -158,30 +196,55 @@ final class PBHandler {
               var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
               var assets = plist["assets"] as? [String: Any] else { return }
 
+        let wallpaperName = plistURL.deletingLastPathComponent().lastPathComponent
         let prefix = wallpaperPrefix(assets: assets, plistURL: plistURL)
-        guard let prefix, let preferred = Int(prefix) else { return }
+        let storedID = files
+            .first(where: { $0.lastPathComponent == "com.apple.posterkit.provider.descriptor.identifier" })
+            .flatMap { fm.contents(atPath: $0.path) }
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let canonicalID = storedID.flatMap { Int($0) }.map(String.init)
+            ?? prefix.flatMap { Int($0) }.map(String.init)
+            ?? String(Int.random(in: 9999...99999))
 
-        var changed = "\(plist["identifier"] ?? "")" != "\(preferred)"
-        plist["identifier"] = preferred
+        var changed = "\(plist["identifier"] ?? "")" != canonicalID
+        plist["identifier"] = Int(canonicalID) ?? canonicalID
 
-        for (assetKey, assetValue) in assets {
-            guard var variants = assetValue as? [String: Any] else { continue }
-            for (variantKey, variantValue) in variants {
-                guard var definition = variantValue as? [String: Any] else { continue }
-                if "\(definition["identifier"] ?? "")" != "\(preferred)" {
-                    changed = true
-                    definition["identifier"] = preferred
-                    variants[variantKey] = definition
+        if let prefix, let preferred = Int(prefix) {
+            for (assetKey, assetValue) in assets {
+                guard var variants = assetValue as? [String: Any] else { continue }
+                for (variantKey, variantValue) in variants {
+                    guard var definition = variantValue as? [String: Any] else { continue }
+                    if "\(definition["identifier"] ?? "")" != "\(preferred)" {
+                        changed = true
+                        definition["identifier"] = preferred
+                        variants[variantKey] = definition
+                    }
                 }
+                assets[assetKey] = variants
             }
-            assets[assetKey] = variants
+            plist["assets"] = assets
         }
-        plist["assets"] = assets
 
-        guard changed,
-              let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) else { return }
-        try? newData.write(to: plistURL, options: .atomic)
-        print("(pb) restored wallpaper id \(preferred) in \(descrURL.lastPathComponent)")
+        if changed,
+           let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
+            try? newData.write(to: plistURL, options: .atomic)
+        }
+
+        if let descriptorURL = files.first(where: { $0.lastPathComponent == "com.apple.posterkit.provider.descriptor.identifier" }) {
+            try? canonicalID.data(using: .utf8)?.write(to: descriptorURL)
+        } else if let descriptorRoot = descriptorRoot(for: plistURL, inside: descrURL) {
+            try? canonicalID.data(using: .utf8)?.write(
+                to: descriptorRoot.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+            )
+        }
+        if let userInfoURL = files.first(where: { $0.lastPathComponent == "com.apple.posterkit.provider.contents.userInfo" }) {
+            setPlistValuesAndWrite(userInfoURL, values: [
+                "wallpaperRepresentingIdentifier": canonicalID,
+                "wallpaperRepresentingFileName": wallpaperName
+            ])
+        }
+        print("(pb) aligned descriptor, userInfo and wallpaper id to \(canonicalID) in \(descrURL.lastPathComponent)")
     }
 
     private func wallpaperPrefix(assets: [String: Any], plistURL: URL) -> String? {
